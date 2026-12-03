@@ -26,6 +26,13 @@ RESOURCES = DOCUMENT["Resources"]
 
 
 class RolesAnywhereTemplate(unittest.TestCase):
+    def test_role_names_are_fixed(self):
+        self.assertEqual(
+            {k: RESOURCES[k]["Properties"]["RoleName"] for k in ["UnionDeployRole", "UnionCloudDeployerRole", "UnionBreakGlassRole"]},
+            {"UnionDeployRole": "union-deploy", "UnionCloudDeployerRole": "union-cloud-deployer", "UnionBreakGlassRole": "union-break-glass"},
+        )
+        self.assertFalse({"RoleDeployName", "RoleCloudDeployerName", "RoleBreakGlassName"} & set(DOCUMENT["Parameters"]))
+
     def test_profiles_have_expected_enablement_and_duration(self):
         deploy = RESOURCES["DeployProfile"]["Properties"]
         break_glass = RESOURCES["BreakGlassProfile"]["Properties"]
