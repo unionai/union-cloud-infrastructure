@@ -9,15 +9,6 @@ Parameters:
     Description: IAM user for emergency access. It has no access key until you create one for an incident.
     Type: String
     Default: union-access-break-glass
-  RoleDeployName:
-    Type: String
-    Default: union-deploy
-  RoleCloudDeployerName:
-    Type: String
-    Default: union-cloud-deployer
-  RoleBreakGlassName:
-    Type: String
-    Default: union-break-glass
   DeploySessionDurationSeconds:
     Description: Maximum session length for the deploy role, in seconds. Infrastructure changes can run longer than an hour.
     Type: Number
@@ -65,8 +56,8 @@ Resources:
                   - sts:TagSession
                   - sts:SetSourceIdentity
                 Resource:
-                  - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${RoleDeployName}'
-                  - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${RoleCloudDeployerName}'
+                  - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/union-deploy'
+                  - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/union-cloud-deployer'
               - !If
                 - RestrictSourceIp
                 - Effect: Deny
@@ -90,7 +81,7 @@ Resources:
                   - sts:AssumeRole
                   - sts:TagSession
                   - sts:SetSourceIdentity
-                Resource: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${RoleBreakGlassName}'
+                Resource: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/union-break-glass'
               - !If
                 - RestrictSourceIp
                 - Effect: Deny
@@ -121,7 +112,7 @@ Resources:
   UnionDeployRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: !Ref RoleDeployName
+      RoleName: union-deploy
       MaxSessionDuration: !Ref DeploySessionDurationSeconds
       AssumeRolePolicyDocument:
         Version: 2012-10-17
@@ -139,7 +130,7 @@ Resources:
   UnionCloudDeployerRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: !Ref RoleCloudDeployerName
+      RoleName: union-cloud-deployer
       MaxSessionDuration: 3600
       AssumeRolePolicyDocument:
         Version: 2012-10-17
@@ -164,7 +155,7 @@ Resources:
   UnionBreakGlassRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: !Ref RoleBreakGlassName
+      RoleName: union-break-glass
       AssumeRolePolicyDocument:
         Version: 2012-10-17
         Statement:
