@@ -17,14 +17,12 @@ Loader.add_constructor("!GetAtt", lambda loader, node: loader.construct_scalar(n
 Loader.add_constructor("!If", lambda loader, node: loader.construct_sequence(node, deep=True))
 Loader.add_constructor("!Not", lambda loader, node: loader.construct_sequence(node, deep=True))
 Loader.add_constructor("!Equals", lambda loader, node: loader.construct_sequence(node, deep=True))
-Loader.add_constructor("!Join", lambda loader, node: loader.construct_sequence(node, deep=True))
 TEMPLATE = (
     Path(__file__).resolve().parents[1]
     / "union-ai-admin/aws/union-roles-anywhere.template.yaml"
 )
 DOCUMENT = yaml.load(TEMPLATE.read_text(), Loader=Loader)
 RESOURCES = DOCUMENT["Resources"]
-DEPLOY_REGIONS = ["DeployRegionsGiven", "DeployRegions", ["AWS::Region"]]
 
 
 class RolesAnywhereTemplate(unittest.TestCase):
@@ -71,7 +69,7 @@ class RolesAnywhereTemplate(unittest.TestCase):
         self.assertEqual(statement, [{
             "Effect": "Allow",
             "Action": ["eks:DescribeCluster", "eks:AccessKubernetesApi"],
-            "Resource": "arn:${AWS::Partition}:eks:*:${AWS::AccountId}:cluster/opta-*",
+            "Resource": "arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:cluster/opta-*",
         }])
 
     def test_outputs_cover_customer_handoff(self):
@@ -108,32 +106,8 @@ class RolesAnywhereTemplate(unittest.TestCase):
         self.assertEqual(policy["Statement"], [{
             "Effect": "Allow",
             "Action": "eks:DescribeCluster",
-            "Resource": "arn:${AWS::Partition}:eks:*:${AWS::AccountId}:cluster/*",
+            "Resource": "arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:cluster/*",
         }])
-
-    def test_deploy_regions_default_to_the_stack_region(self):
-        parameter = DOCUMENT["Parameters"]["DeployRegions"]
-        self.assertEqual((parameter["Type"], parameter["Default"]), ("CommaDelimitedList", ""))
-        self.assertEqual(DOCUMENT["Conditions"]["DeployRegionsGiven"], [[["", "DeployRegions"], ""]])
-
-    def test_role_policies_reach_every_region(self):
-        policies = [RESOURCES[k]["Properties"] for k in RESOURCES if RESOURCES[k]["Type"] in ("AWS::IAM::Role", "AWS::IAM::Policy", "AWS::IAM::ManagedPolicy")]
-        self.assertNotIn("${AWS::Region}", yaml.safe_dump(policies))
-
-    def test_every_role_is_denied_regional_calls_outside_deploy_regions(self):
-        boundary = RESOURCES["DeployRegionsBoundary"]["Properties"]
-        self.assertEqual(boundary["Roles"], ["UnionDeployRole", "UnionCloudDeployerRole", "UnionBreakGlassRole"])
-        self.assertEqual(boundary["PolicyDocument"]["Statement"], [{
-            "Effect": "Deny",
-            "NotAction": ["iam:*", "sts:*", "s3:*"],
-            "Resource": "*",
-            "Condition": {"StringNotEquals": {"aws:RequestedRegion": DEPLOY_REGIONS}},
-        }])
-
-    def test_region_limited_reads_follow_deploy_regions(self):
-        statements = RESOURCES["EKSUpgradeReadPolicy"]["Properties"]["PolicyDocument"]["Statement"]
-        conditions = [s["Condition"] for s in statements if "Condition" in s]
-        self.assertEqual(conditions, [{"StringEquals": {"aws:RequestedRegion": DEPLOY_REGIONS}}])
 
 
 if __name__ == "__main__":

@@ -18,12 +18,6 @@ Parameters:
     Default: 10800
     MinValue: 3600
     MaxValue: 43200
-  DeployRegions:
-    Description: Comma-separated regions where Union may run clusters in this account, such as us-east-2,us-west-2. Leave empty for this stack's region only.
-    Type: CommaDelimitedList
-    Default: ''
-Conditions:
-  DeployRegionsGiven: !Not [!Equals [!Join ['', !Ref DeployRegions], '']]
 Resources:
   TrustAnchor:
     Type: AWS::RolesAnywhere::TrustAnchor
@@ -99,7 +93,7 @@ Resources:
                 Action:
                   - eks:DescribeCluster
                   - eks:AccessKubernetesApi
-                Resource: !Sub 'arn:${AWS::Partition}:eks:*:${AWS::AccountId}:cluster/opta-*'
+                Resource: !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:cluster/opta-*'
   UnionBreakGlassRole:
     Type: AWS::IAM::Role
     Properties:
@@ -125,25 +119,7 @@ Resources:
             Statement:
               - Effect: Allow
                 Action: eks:DescribeCluster
-                Resource: !Sub 'arn:${AWS::Partition}:eks:*:${AWS::AccountId}:cluster/*'
-
-  DeployRegionsBoundary:
-    Type: 'AWS::IAM::ManagedPolicy'
-    Properties:
-      Description: Deny regional calls outside the regions Union may deploy to
-      Roles: [!Ref UnionDeployRole, !Ref UnionCloudDeployerRole, !Ref UnionBreakGlassRole]
-      PolicyDocument:
-        Version: 2012-10-17
-        Statement:
-          - Effect: Deny
-            NotAction:
-              - 'iam:*'
-              - 'sts:*'
-              - 's3:*'
-            Resource: '*'
-            Condition:
-              StringNotEquals:
-                aws:RequestedRegion: !If [DeployRegionsGiven, !Ref DeployRegions, [!Ref AWS::Region]]
+                Resource: !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:cluster/*'
 
   EKSUpgradeReadPolicy:
     Type: 'AWS::IAM::ManagedPolicy'
@@ -159,19 +135,19 @@ Resources:
               - eks:ListInsights
               - eks:DescribeInsight
             Resource:
-              - !Sub 'arn:${AWS::Partition}:eks:*:${AWS::AccountId}:cluster/opta-*'
-              - !Sub 'arn:${AWS::Partition}:eks:*:${AWS::AccountId}:cluster/union-*'
+              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:cluster/opta-*'
+              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:cluster/union-*'
           - Sid: ReadEKSUpgradeUpdates
             Effect: Allow
             Action:
               - eks:ListUpdates
             Resource:
-              - !Sub 'arn:${AWS::Partition}:eks:*:${AWS::AccountId}:cluster/opta-*'
-              - !Sub 'arn:${AWS::Partition}:eks:*:${AWS::AccountId}:cluster/union-*'
-              - !Sub 'arn:${AWS::Partition}:eks:*:${AWS::AccountId}:nodegroup/opta-*'
-              - !Sub 'arn:${AWS::Partition}:eks:*:${AWS::AccountId}:nodegroup/union-*'
-              - !Sub 'arn:${AWS::Partition}:eks:*:${AWS::AccountId}:addon/opta-*'
-              - !Sub 'arn:${AWS::Partition}:eks:*:${AWS::AccountId}:addon/union-*'
+              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:cluster/opta-*'
+              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:cluster/union-*'
+              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:nodegroup/opta-*'
+              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:nodegroup/union-*'
+              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:addon/opta-*'
+              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:addon/union-*'
           - Sid: ReadEKSUpgradeCatalogAndCapacity
             Effect: Allow
             Action:
@@ -181,13 +157,13 @@ Resources:
             Resource: '*'
             Condition:
               StringEquals:
-                aws:RequestedRegion: !If [DeployRegionsGiven, !Ref DeployRegions, [!Ref AWS::Region]]
+                aws:RequestedRegion: !Ref AWS::Region
           - Sid: ReadEKSOptimizedAMIs
             Effect: Allow
             Action:
               - ssm:GetParameters
             Resource:
-              - !Sub 'arn:${AWS::Partition}:ssm:*::parameter/aws/service/eks/optimized-ami/*'
+              - !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}::parameter/aws/service/eks/optimized-ami/*'
   CrossAccountPolicyForAWSTrustedAdvisorUnion:
     Type: 'AWS::IAM::Policy'
     Properties:
@@ -211,12 +187,12 @@ Resources:
               - 'logs:PutRetentionPolicy'
               - 'kms:DeleteAlias'
             Resource:
-              - !Sub 'arn:${AWS::Partition}:kms:*:${AWS::AccountId}:alias/*'
-              - !Sub 'arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:elastic-ip/*'
-              - !Sub 'arn:${AWS::Partition}:eks:*:${AWS::AccountId}:cluster/opta-*'
-              - !Sub 'arn:${AWS::Partition}:logs:*:${AWS::AccountId}:log-group:opta-*'
-              - !Sub 'arn:${AWS::Partition}:logs:*:${AWS::AccountId}:log-group::log-stream*'
-              - !Sub 'arn:${AWS::Partition}:logs:*:${AWS::AccountId}:log-group:/aws/eks/opta-*:*'
+              - !Sub 'arn:${AWS::Partition}:kms:${AWS::Region}:${AWS::AccountId}:alias/*'
+              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:elastic-ip/*'
+              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:cluster/opta-*'
+              - !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:opta-*'
+              - !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group::log-stream*'
+              - !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/eks/opta-*:*'
           - Action:
               - sqs:CreateQueue
               - sqs:DeleteQueue
@@ -227,7 +203,7 @@ Resources:
               - sqs:ListQueueTags
             Effect: Allow
             Resource:
-              - !Sub 'arn:${AWS::Partition}:sqs:*:${AWS::AccountId}:Karpenter*'
+              - !Sub 'arn:${AWS::Partition}:sqs:${AWS::Region}:${AWS::AccountId}:Karpenter*'
           - Action:
               - events:DescribeRule
               - events:DeleteRule
@@ -240,7 +216,7 @@ Resources:
               - events:UntagResource
             Effect: Allow
             Resource:
-              - !Sub 'arn:${AWS::Partition}:events:*:${AWS::AccountId}:rule/Karpenter*'
+              - !Sub 'arn:${AWS::Partition}:events:${AWS::Region}:${AWS::AccountId}:rule/Karpenter*'
           - Effect: Allow
             Action:
               - 'eks:CreateAccessEntry'
@@ -248,7 +224,7 @@ Resources:
               - 'eks:UpdateAccessEntry'
               - 'eks:DeleteAccessEntry'
             Resource:
-              - !Sub 'arn:${AWS::Partition}:eks:*:${AWS::AccountId}:cluster/opta-*'
+              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:cluster/opta-*'
           - Effect: Allow
             Action:
               - 'kms:EnableKeyRotation'
@@ -270,9 +246,9 @@ Resources:
               - 'kms:DeleteAlias'
               - 'kms:CreateGrant'
             Resource:
-              - !Sub 'arn:${AWS::Partition}:eks:*:${AWS::AccountId}:nodegroup/*'
-              - !Sub 'arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:internet-gateway/*'
-              - !Sub 'arn:${AWS::Partition}:kms:*:${AWS::AccountId}:key/*'
+              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:nodegroup/*'
+              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:internet-gateway/*'
+              - !Sub 'arn:${AWS::Partition}:kms:${AWS::Region}:${AWS::AccountId}:key/*'
           - Effect: Allow
             Action:
               - 'ec2:CreateRoute'
@@ -281,8 +257,8 @@ Resources:
               - 'ec2:DeleteRouteTable'
               - 'ec2:AssociateRouteTable'
             Resource:
-              - !Sub 'arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:route-table/*'
-              - !Sub 'arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:subnet/subnet-*'
+              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:route-table/*'
+              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:subnet/subnet-*'
           - Effect: Allow
             Action:
               - 'ec2:RevokeSecurityGroupIngress'
@@ -292,9 +268,9 @@ Resources:
               - 'ec2:RevokeSecurityGroupEgress'
               - 'ec2:DeleteSecurityGroup'
             Resource:
-              - !Sub 'arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:security-group/*'
-              - !Sub 'arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:security-group-rule/*'
-              - !Sub 'arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:vpc/vpc-*'
+              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:security-group/*'
+              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:security-group-rule/*'
+              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:vpc/vpc-*'
           - Effect: Allow
             Action:
               - 'ec2:DeleteSubnet'
@@ -303,16 +279,16 @@ Resources:
               - 'ec2:CreateSubnet'
               - 'ec2:ModifySubnetAttribute'
             Resource:
-              - !Sub 'arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:subnet/*'
-              - !Sub 'arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:natgateway/*'
-              - !Sub 'arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:elastic-ip/eipalloc-*'
+              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:subnet/*'
+              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:natgateway/*'
+              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:elastic-ip/eipalloc-*'
           - Effect: Allow
             Action:
               - 'ec2:DeleteFlowLogs'
               - 'ec2:CreateFlowLogs'
             Resource:
-              - !Sub 'arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:vpc-flow-log/*'
-              - !Sub 'arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:vpc/vpc*'
+              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:vpc-flow-log/*'
+              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:vpc/vpc*'
           - Effect: Allow
             Action:
               - 'ec2:CreateVpc'
@@ -326,7 +302,7 @@ Resources:
               - 'ec2:AssociateVpcCidrBlock'
               - 'ec2:DisassociateVpcCidrBlock'
             Resource:
-              - !Sub 'arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:vpc/*'
+              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:vpc/*'
           - Effect: Allow
             Action:
               - 'iam:DeleteOpenIDConnectProvider'
@@ -444,7 +420,7 @@ Resources:
           - Effect: Allow
             Action: 'dynamodb:*'
             Resource:
-              - !Sub 'arn:${AWS::Partition}:dynamodb:*:${AWS::AccountId}:table/opta-*'
+              - !Sub 'arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/opta-*'
           - Effect: Allow
             Action: 's3:*'
             Resource:
@@ -461,7 +437,7 @@ Resources:
               - 'elasticache:DescribeCacheSubnetGroups'
               - 'elasticache:DeleteCacheSubnetGroup'
             Resource:
-              - !Sub 'arn:${AWS::Partition}:elasticache:*:${AWS::AccountId}:subnetgroup:opta-*'
+              - !Sub 'arn:${AWS::Partition}:elasticache:${AWS::Region}:${AWS::AccountId}:subnetgroup:opta-*'
           - Effect: Allow
             Action:
               - 'iam:CreateInstanceProfile'
@@ -485,12 +461,12 @@ Resources:
               - 'eks:DescribeUpdate'
               - 'eks:DeleteNodegroup'
             Resource:
-              - !Sub 'arn:${AWS::Partition}:eks:*:${AWS::AccountId}:addon/opta-*'
-              - !Sub 'arn:${AWS::Partition}:eks:*:${AWS::AccountId}:cluster/opta-*'
-              - !Sub 'arn:${AWS::Partition}:eks:*:${AWS::AccountId}:nodegroup/opta-*'
-              - !Sub 'arn:${AWS::Partition}:eks:*:${AWS::AccountId}:addon/union-*'
-              - !Sub 'arn:${AWS::Partition}:eks:*:${AWS::AccountId}:cluster/union-*'
-              - !Sub 'arn:${AWS::Partition}:eks:*:${AWS::AccountId}:nodegroup/union-*'
+              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:addon/opta-*'
+              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:cluster/opta-*'
+              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:nodegroup/opta-*'
+              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:addon/union-*'
+              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:cluster/union-*'
+              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:nodegroup/union-*'
           - Effect: Allow
             Action:
               - 'eks:CreateAddon'
@@ -500,29 +476,29 @@ Resources:
               - 'eks:DescribeAddon'
               - 'eks:ListAddons'
             Resource:
-              - !Sub 'arn:${AWS::Partition}:eks:*:${AWS::AccountId}:addon/opta-*'
-              - !Sub 'arn:${AWS::Partition}:eks:*:${AWS::AccountId}:cluster/opta-*'
-              - !Sub 'arn:${AWS::Partition}:eks:*:${AWS::AccountId}:addon/union-*'
-              - !Sub 'arn:${AWS::Partition}:eks:*:${AWS::AccountId}:cluster/union-*'
+              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:addon/opta-*'
+              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:cluster/opta-*'
+              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:addon/union-*'
+              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:cluster/union-*'
           - Effect: Allow
             Action:
               - 'ec2:CreateVpcEndpoint'
               - 'ec2:ModifyVpcEndpoint'
               - 'ec2:DeleteVpcEndpoints'
             Resource:
-              - !Sub 'arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:vpc/vpc*'
-              - !Sub 'arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:vpc-endpoint/*'
-              - !Sub 'arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:route-table/*'
-              - !Sub 'arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:subnet/*'
-              - !Sub 'arn:${AWS::Partition}:ec2:*:${AWS::AccountId}:security-group/*'
+              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:vpc/vpc*'
+              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:vpc-endpoint/*'
+              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:route-table/*'
+              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:subnet/*'
+              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:security-group/*'
           - Effect: Allow
             Action:
               - logs:GetLogEvents
               - logs:FilterLogEvents
             Resource:
-              - !Sub 'arn:${AWS::Partition}:logs:*:${AWS::AccountId}:log-group:/aws/eks/opta-*:log-stream:kube-*'
-              - !Sub 'arn:${AWS::Partition}:logs:*:${AWS::AccountId}:log-group:/union/cluster-*/*:log-stream:*'
-              - !Sub 'arn:${AWS::Partition}:logs:*:${AWS::AccountId}:log-group:/aws/containerinsights/opta-*/application:log-stream:fluentbit-kube.var.log.containers.*'
+              - !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/eks/opta-*:log-stream:kube-*'
+              - !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/union/cluster-*/*:log-stream:*'
+              - !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/containerinsights/opta-*/application:log-stream:fluentbit-kube.var.log.containers.*'
           - Effect: Allow
             Action:
               - ecr:CreateRepository
