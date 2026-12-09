@@ -26,10 +26,10 @@ RESOURCES = DOCUMENT["Resources"]
 
 
 class RolesAnywhereTemplate(unittest.TestCase):
-    def test_role_names_are_fixed(self):
+    def test_role_names_are_fixed_per_region(self):
         self.assertEqual(
             {k: RESOURCES[k]["Properties"]["RoleName"] for k in ["UnionDeployRole", "UnionCloudDeployerRole", "UnionBreakGlassRole"]},
-            {"UnionDeployRole": "union-deploy", "UnionCloudDeployerRole": "union-cloud-deployer", "UnionBreakGlassRole": "union-break-glass"},
+            {"UnionDeployRole": "union-deploy-${AWS::Region}", "UnionCloudDeployerRole": "union-cloud-deployer-${AWS::Region}", "UnionBreakGlassRole": "union-break-glass-${AWS::Region}"},
         )
         self.assertFalse({"RoleDeployName", "RoleCloudDeployerName", "RoleBreakGlassName"} & set(DOCUMENT["Parameters"]))
 
