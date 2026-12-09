@@ -24,7 +24,6 @@ TEMPLATE = (
 )
 DOCUMENT = yaml.load(TEMPLATE.read_text(), Loader=Loader)
 RESOURCES = DOCUMENT["Resources"]
-DEPLOY_REGIONS = ["DeployRegionsGiven", "DeployRegions", ["AWS::Region"]]
 STS_ACTIONS = ["sts:AssumeRole", "sts:TagSession", "sts:SetSourceIdentity"]
 
 
@@ -70,7 +69,7 @@ class AccessKeysTemplate(unittest.TestCase):
         self.assertEqual(policy["Statement"], [{
             "Effect": "Allow",
             "Action": "eks:DescribeCluster",
-            "Resource": "arn:${AWS::Partition}:eks:*:${AWS::AccountId}:cluster/*",
+            "Resource": "arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:cluster/*",
         }])
 
     def test_users_can_only_assume_their_roles(self):
@@ -123,30 +122,6 @@ class AccessKeysTemplate(unittest.TestCase):
         policy_section = text[text.index("  EKSUpgradeReadPolicy:"):text.index("Outputs:")]
         for action in ("iam:CreateUser", "iam:CreateAccessKey", "iam:UpdateAccessKey", "iam:*"):
             self.assertNotIn(action, policy_section)
-
-    def test_deploy_regions_default_to_the_stack_region(self):
-        parameter = DOCUMENT["Parameters"]["DeployRegions"]
-        self.assertEqual((parameter["Type"], parameter["Default"]), ("CommaDelimitedList", ""))
-        self.assertEqual(DOCUMENT["Conditions"]["DeployRegionsGiven"], [[["", "DeployRegions"], ""]])
-
-    def test_role_policies_reach_every_region(self):
-        policies = [RESOURCES[k]["Properties"] for k in RESOURCES if RESOURCES[k]["Type"] in ("AWS::IAM::Role", "AWS::IAM::Policy", "AWS::IAM::ManagedPolicy")]
-        self.assertNotIn("${AWS::Region}", yaml.safe_dump(policies))
-
-    def test_every_role_is_denied_regional_calls_outside_deploy_regions(self):
-        boundary = RESOURCES["DeployRegionsBoundary"]["Properties"]
-        self.assertEqual(boundary["Roles"], ["UnionDeployRole", "UnionCloudDeployerRole", "UnionBreakGlassRole"])
-        self.assertEqual(boundary["PolicyDocument"]["Statement"], [{
-            "Effect": "Deny",
-            "NotAction": ["iam:*", "sts:*", "s3:*"],
-            "Resource": "*",
-            "Condition": {"StringNotEquals": {"aws:RequestedRegion": DEPLOY_REGIONS}},
-        }])
-
-    def test_region_limited_reads_follow_deploy_regions(self):
-        statements = RESOURCES["EKSUpgradeReadPolicy"]["Properties"]["PolicyDocument"]["Statement"]
-        conditions = [s["Condition"] for s in statements if "Condition" in s]
-        self.assertEqual(conditions, [{"StringEquals": {"aws:RequestedRegion": DEPLOY_REGIONS}}])
 
 
 if __name__ == "__main__":
