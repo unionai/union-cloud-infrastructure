@@ -36,12 +36,16 @@ def user_statements(logical_id):
 
 
 class AccessKeysTemplate(unittest.TestCase):
-    def test_role_names_are_fixed(self):
+    def test_role_names_are_fixed_per_region(self):
         self.assertEqual(
             {k: RESOURCES[k]["Properties"]["RoleName"] for k in ["UnionDeployRole", "UnionCloudDeployerRole", "UnionBreakGlassRole"]},
-            {"UnionDeployRole": "union-deploy", "UnionCloudDeployerRole": "union-cloud-deployer", "UnionBreakGlassRole": "union-break-glass"},
+            {"UnionDeployRole": "union-deploy-${AWS::Region}", "UnionCloudDeployerRole": "union-cloud-deployer-${AWS::Region}", "UnionBreakGlassRole": "union-break-glass-${AWS::Region}"},
         )
         self.assertFalse({"RoleDeployName", "RoleCloudDeployerName", "RoleBreakGlassName"} & set(DOCUMENT["Parameters"]))
+
+    def test_user_names_end_in_the_stack_region(self):
+        self.assertEqual(RESOURCES["UnionAccessUser"]["Properties"]["UserName"], "${AccessUserName}-${AWS::Region}")
+        self.assertEqual(RESOURCES["UnionBreakGlassUser"]["Properties"]["UserName"], "${BreakGlassUserName}-${AWS::Region}")
 
     def test_no_roles_anywhere_resources(self):
         types = {resource["Type"] for resource in RESOURCES.values()}
@@ -77,13 +81,13 @@ class AccessKeysTemplate(unittest.TestCase):
         self.assertEqual(access["Effect"], "Allow")
         self.assertEqual(access["Action"], STS_ACTIONS)
         self.assertEqual(access["Resource"], [
-            "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/union-deploy",
-            "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/union-cloud-deployer",
+            "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/union-deploy-${AWS::Region}",
+            "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/union-cloud-deployer-${AWS::Region}",
         ])
         break_glass = user_statements("UnionBreakGlassUser")[0]
         self.assertEqual(
             break_glass["Resource"],
-            "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/union-break-glass",
+            "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/union-break-glass-${AWS::Region}",
         )
 
     def test_source_ip_deny_is_conditional_on_both_users(self):

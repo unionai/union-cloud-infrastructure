@@ -2,11 +2,11 @@ AWSTemplateFormatVersion: 2010-09-09
 Description: Union deployment access through IAM users and access keys. The users can only assume Union's roles in this account.
 Parameters:
   AccessUserName:
-    Description: IAM user whose access key Union's deployment automation uses.
+    Description: IAM user whose access key Union's deployment automation uses. The stack region is appended, so each region's stack has its own user.
     Type: String
     Default: union-access
   BreakGlassUserName:
-    Description: IAM user for emergency access. It has no access key until you create one for an incident.
+    Description: IAM user for emergency access. It has no access key until you create one for an incident. The stack region is appended.
     Type: String
     Default: union-access-break-glass
   DeploySessionDurationSeconds:
@@ -44,7 +44,7 @@ Resources:
   UnionAccessUser:
     Type: AWS::IAM::User
     Properties:
-      UserName: !Ref AccessUserName
+      UserName: !Sub '${AccessUserName}-${AWS::Region}'
       Policies:
         - PolicyName: AssumeUnionDeployRoles
           PolicyDocument:
@@ -56,8 +56,8 @@ Resources:
                   - sts:TagSession
                   - sts:SetSourceIdentity
                 Resource:
-                  - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/union-deploy'
-                  - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/union-cloud-deployer'
+                  - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/union-deploy-${AWS::Region}'
+                  - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/union-cloud-deployer-${AWS::Region}'
               - !If
                 - RestrictSourceIp
                 - Effect: Deny
@@ -70,7 +70,7 @@ Resources:
   UnionBreakGlassUser:
     Type: AWS::IAM::User
     Properties:
-      UserName: !Ref BreakGlassUserName
+      UserName: !Sub '${BreakGlassUserName}-${AWS::Region}'
       Policies:
         - PolicyName: AssumeUnionBreakGlassRole
           PolicyDocument:
@@ -81,7 +81,7 @@ Resources:
                   - sts:AssumeRole
                   - sts:TagSession
                   - sts:SetSourceIdentity
-                Resource: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/union-break-glass'
+                Resource: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/union-break-glass-${AWS::Region}'
               - !If
                 - RestrictSourceIp
                 - Effect: Deny
@@ -112,7 +112,7 @@ Resources:
   UnionDeployRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: union-deploy
+      RoleName: !Sub 'union-deploy-${AWS::Region}'
       MaxSessionDuration: !Ref DeploySessionDurationSeconds
       AssumeRolePolicyDocument:
         Version: 2012-10-17
@@ -130,7 +130,7 @@ Resources:
   UnionCloudDeployerRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: union-cloud-deployer
+      RoleName: !Sub 'union-cloud-deployer-${AWS::Region}'
       MaxSessionDuration: 3600
       AssumeRolePolicyDocument:
         Version: 2012-10-17
@@ -155,7 +155,7 @@ Resources:
   UnionBreakGlassRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: union-break-glass
+      RoleName: !Sub 'union-break-glass-${AWS::Region}'
       AssumeRolePolicyDocument:
         Version: 2012-10-17
         Statement:
