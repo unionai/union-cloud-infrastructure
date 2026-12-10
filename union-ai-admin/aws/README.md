@@ -95,8 +95,7 @@ aws cloudformation create-stack \
   --region us-gov-east-1 \
   --stack-name union-deployment-access-key \
   --template-url "https://union-public.s3.amazonaws.com/templates/deployment-access/v1/union-access-keys.template.yaml" \
-  --capabilities CAPABILITY_NAMED_IAM \
-  --parameters 'ParameterKey=AllowedSourceCidrs,ParameterValue=18.219.169.83/32\,3.128.92.181/32\,18.119.8.102/32'
+  --capabilities CAPABILITY_NAMED_IAM
 ```
 
 Then create a key for `union-access-<region>` and enter it in Union's console, which checks it
