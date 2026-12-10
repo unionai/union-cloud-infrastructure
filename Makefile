@@ -33,3 +33,4 @@ release_cloudformation:
 release_deployment_access:
 	$(if $(DEPLOYMENT_ACCESS_VERSION),,$(error set DEPLOYMENT_ACCESS_VERSION, for example v1))
 	aws s3 cp ./union-ai-admin/aws/union-roles-anywhere.template.yaml s3://$(BUCKET_NAME)/templates/deployment-access/$(DEPLOYMENT_ACCESS_VERSION)/union-roles-anywhere.template.yaml
+	aws s3 cp ./union-ai-admin/aws/union-access-keys.template.yaml s3://$(BUCKET_NAME)/templates/deployment-access/$(DEPLOYMENT_ACCESS_VERSION)/union-access-keys.template.yaml
