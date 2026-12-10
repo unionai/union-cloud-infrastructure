@@ -25,6 +25,58 @@ aws cloudformation create-stack \
   --capabilities CAPABILITY_IAM CAPABILITY_NAMED_IAM CAPABILITY_AUTO_EXPAND
 ```
 
+## Deployment access stacks
+
+For accounts whose roles can't trust Union's AWS account, such as AWS GovCloud (US), Union
+deploys through one of two stacks instead of `union-ai-admin`. The customer creates **one stack
+per AWS account and region**; role and user names end in the region, so a second region needs
+its own stack. The customer chooses the method per account and region in Union's console, under
+Settings, Deployment access, which also links the right template.
+
+Both stacks create the same three roles, with the same deploy permissions as `union-ai-admin`:
+
+| Role | Used by | Can |
+|---|---|---|
+| `union-deploy-<region>` | Union's provisioning pipeline | Create and change the data plane |
+| `union-cloud-deployer-<region>` | Union's ArgoCD | Describe and reach the API of `opta-*` EKS clusters |
+| `union-break-glass-<region>` | A Union engineer during an incident | Describe clusters |
+
+`AllowedSourceCidrs` (optional, both stacks): when set, Union's roles (and, for access keys, the
+IAM users) can't make any request from other addresses, except requests AWS services make on a
+role's behalf. Union's production addresses are `18.219.169.83/32`, `3.128.92.181/32` and
+`18.119.8.102/32`. Union's support network for break-glass is `44.241.141.47/32` and
+`16.59.170.183/32`; leave these out normally and add them for an incident. Changing the list
+later is a stack update of this parameter only.
+
+### union-roles-anywhere
+
+Union reaches the account with short-lived certificates from a CA Union holds for the
+organization and account, exchanged through IAM Roles Anywhere. No long-lived key is held for
+the account.
+
+It creates a trust anchor holding Union's CA certificate (`CACertificate`, shown in Union's
+console), a deploy profile for the deploy and cloud-deployer roles, a break-glass profile
+(created disabled), and the three roles. Each role trusts only certificates from that trust
+anchor whose CN names it: `union-deploy`, `union-deploy-apps` or `union-break-glass`.
+
+[Launch in us-gov-west-1](https://console.amazonaws-us-gov.com/cloudformation/home?region=us-gov-west-1#/stacks/quickcreate?stackName=union-deployment-roles-anywhere&templateURL=https://union-public.s3.amazonaws.com/templates/deployment-access/v1/union-roles-anywhere.template.yaml)
+(change `region=` for another region; the console's link also fills in `CACertificate`).
+
+```bash
+aws cloudformation create-stack \
+  --region us-gov-west-1 \
+  --stack-name union-deployment-roles-anywhere \
+  --template-url "https://union-public.s3.amazonaws.com/templates/deployment-access/v1/union-roles-anywhere.template.yaml" \
+  --capabilities CAPABILITY_NAMED_IAM \
+  --parameters "ParameterKey=CACertificate,ParameterValue=$(cat union-ca.pem)" \
+               'ParameterKey=AllowedSourceCidrs,ParameterValue=18.219.169.83/32\,3.128.92.181/32\,18.119.8.102/32'
+```
+
+Then enter the `TrustAnchorArn` and `DeployProfileArn` outputs in Union's console.
+
+- Pause Union's access: `aws rolesanywhere disable-profile --profile-id <DeployProfileId>`.
+- Open break-glass for an incident: `aws rolesanywhere enable-profile --profile-id <BreakGlassProfileId>`, and disable it afterwards.
+
 ## Development
 To get started with customizing your own stack, or contributing fixes and features:
 
@@ -67,4 +119,11 @@ separate operator action; tests and the customer backfill do not require running
 # Setup aws credential for unionai
 # The make release_cloudformation command will create and push the specified tag in the Git repository. Additionally, it will publish the generated CloudFormation template to the designated S3 bucket.
 RELEASE_TAG=v5.1.1 make release_cloudformation
+```
+
+The deployment access templates are published separately, under
+`templates/deployment-access/<version>/`, where Union's console links them:
+
+```bash
+DEPLOYMENT_ACCESS_VERSION=v1 make release_deployment_access
 ```
