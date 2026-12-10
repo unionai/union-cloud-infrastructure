@@ -41,12 +41,13 @@ Both stacks create the same three roles, with the same deploy permissions as `un
 | `union-cloud-deployer-<region>` | Union's ArgoCD | Describe and reach the API of `opta-*` EKS clusters |
 | `union-break-glass-<region>` | A Union engineer during an incident | Describe clusters |
 
-`AllowedSourceCidrs` (optional, both stacks): when set, Union's roles (and, for access keys, the
-IAM users) can't make any request from other addresses, except requests AWS services make on a
-role's behalf. Union's production addresses are `18.219.169.83/32`, `3.128.92.181/32` and
-`18.119.8.102/32`. Union's support network for break-glass is `44.241.141.47/32` and
-`16.59.170.183/32`; leave these out normally and add them for an incident. Changing the list
-later is a stack update of this parameter only.
+`AllowedSourceCidrs` (both stacks) limits Union's roles, and for access keys the IAM users, to
+Union's addresses: they can't make any request from elsewhere, except requests AWS services make
+on a role's behalf. It defaults to Union's production addresses, `18.219.169.83/32`,
+`3.128.92.181/32` and `18.119.8.102/32`, which both Union's provisioning and its ArgoCD use. For
+break-glass, add Union's support network, `44.241.141.47/32` and `16.59.170.183/32`, during an
+incident and remove it afterwards. Changing the list is a stack update of this parameter only;
+setting it empty turns the limit off.
 
 ### union-roles-anywhere
 
@@ -68,8 +69,7 @@ aws cloudformation create-stack \
   --stack-name union-deployment-roles-anywhere \
   --template-url "https://union-public.s3.amazonaws.com/templates/deployment-access/v1/union-roles-anywhere.template.yaml" \
   --capabilities CAPABILITY_NAMED_IAM \
-  --parameters "ParameterKey=CACertificate,ParameterValue=$(cat union-ca.pem)" \
-               'ParameterKey=AllowedSourceCidrs,ParameterValue=18.219.169.83/32\,3.128.92.181/32\,18.119.8.102/32'
+  --parameters "ParameterKey=CACertificate,ParameterValue=$(cat union-ca.pem)"
 ```
 
 Then enter the `TrustAnchorArn` and `DeployProfileArn` outputs in Union's console.
