@@ -17,6 +17,7 @@ Loader.add_constructor("!GetAtt", lambda loader, node: loader.construct_scalar(n
 Loader.add_constructor("!If", lambda loader, node: loader.construct_sequence(node, deep=True))
 Loader.add_constructor("!Not", lambda loader, node: loader.construct_sequence(node, deep=True))
 Loader.add_constructor("!Equals", lambda loader, node: loader.construct_sequence(node, deep=True))
+Loader.add_constructor("!Join", lambda loader, node: loader.construct_sequence(node, deep=True))
 TEMPLATE = (
     Path(__file__).resolve().parents[1]
     / "union-ai-admin/aws/union-roles-anywhere.template.yaml"
@@ -108,6 +109,20 @@ class RolesAnywhereTemplate(unittest.TestCase):
             "Action": "eks:DescribeCluster",
             "Resource": "arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:cluster/*",
         }])
+
+
+    def test_source_address_limit_covers_every_role_and_is_optional(self):
+        self.assertEqual(DOCUMENT["Parameters"]["AllowedSourceCidrs"]["Default"], "")
+        policy = RESOURCES["SourceAddressLimit"]
+        self.assertEqual(policy["Condition"], "RestrictSourceIp")
+        self.assertEqual(
+            set(policy["Properties"]["Roles"]),
+            {"UnionDeployRole", "UnionCloudDeployerRole", "UnionBreakGlassRole"},
+        )
+        [statement] = policy["Properties"]["PolicyDocument"]["Statement"]
+        self.assertEqual((statement["Effect"], statement["Action"], statement["Resource"]), ("Deny", "*", "*"))
+        self.assertEqual(statement["Condition"]["NotIpAddress"], {"aws:SourceIp": "AllowedSourceCidrs"})
+        self.assertEqual(statement["Condition"]["Bool"], {"aws:ViaAWSService": "false"})
 
 
 if __name__ == "__main__":
