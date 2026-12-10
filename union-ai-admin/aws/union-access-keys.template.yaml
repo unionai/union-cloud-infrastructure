@@ -16,7 +16,7 @@ Parameters:
     MinValue: 3600
     MaxValue: 43200
   AllowedSourceCidrs:
-    Description: Optional comma-separated CIDR ranges Union calls from. When set, the users can't make any request from other addresses.
+    Description: Optional comma-separated CIDR ranges Union calls from. When set, neither the users nor Union's roles can make any request from other addresses.
     Type: CommaDelimitedList
     Default: ""
   CreateAccessKeyInStack:
@@ -178,6 +178,26 @@ Resources:
                 Action: eks:DescribeCluster
                 Resource: !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:cluster/*'
 
+  SourceAddressLimit:
+    Type: AWS::IAM::ManagedPolicy
+    Condition: RestrictSourceIp
+    Properties:
+      Description: Denies Union's roles any request from outside AllowedSourceCidrs, except requests AWS services make on a role's behalf.
+      Roles:
+        - !Ref UnionDeployRole
+        - !Ref UnionCloudDeployerRole
+        - !Ref UnionBreakGlassRole
+      PolicyDocument:
+        Version: 2012-10-17
+        Statement:
+          - Effect: Deny
+            Action: '*'
+            Resource: '*'
+            Condition:
+              NotIpAddress:
+                aws:SourceIp: !Ref AllowedSourceCidrs
+              Bool:
+                aws:ViaAWSService: 'false'
   EKSUpgradeReadPolicy:
     Type: 'AWS::IAM::ManagedPolicy'
     Properties:
