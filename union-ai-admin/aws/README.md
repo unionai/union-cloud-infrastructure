@@ -87,13 +87,13 @@ create one for an incident and delete it afterwards), and the three roles, each 
 user. `union-deploy-<region>` requires sessions named `union-deploy-*`, and
 `union-break-glass-<region>` sessions named `union-break-glass-*`.
 
-[Launch in us-gov-east-1](https://console.amazonaws-us-gov.com/cloudformation/home?region=us-gov-east-1#/stacks/quickcreate?stackName=union-deployment-access-keys&templateURL=https://union-public.s3.amazonaws.com/templates/deployment-access/v1/union-access-keys.template.yaml)
+[Launch in us-gov-east-1](https://console.amazonaws-us-gov.com/cloudformation/home?region=us-gov-east-1#/stacks/quickcreate?stackName=union-deployment-access-key&templateURL=https://union-public.s3.amazonaws.com/templates/deployment-access/v1/union-access-keys.template.yaml)
 (change `region=` for another region).
 
 ```bash
 aws cloudformation create-stack \
   --region us-gov-east-1 \
-  --stack-name union-deployment-access-keys \
+  --stack-name union-deployment-access-key \
   --template-url "https://union-public.s3.amazonaws.com/templates/deployment-access/v1/union-access-keys.template.yaml" \
   --capabilities CAPABILITY_NAMED_IAM \
   --parameters 'ParameterKey=AllowedSourceCidrs,ParameterValue=18.219.169.83/32\,3.128.92.181/32\,18.119.8.102/32'
