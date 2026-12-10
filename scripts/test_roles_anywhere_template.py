@@ -111,8 +111,8 @@ class RolesAnywhereTemplate(unittest.TestCase):
         }])
 
 
-    def test_source_address_limit_covers_every_role_and_is_optional(self):
-        self.assertEqual(DOCUMENT["Parameters"]["AllowedSourceCidrs"]["Default"], "")
+    def test_source_address_limit_covers_every_role_and_defaults_to_union_production(self):
+        self.assertEqual(DOCUMENT["Parameters"]["AllowedSourceCidrs"]["Default"], "18.219.169.83/32,3.128.92.181/32,18.119.8.102/32")
         policy = RESOURCES["SourceAddressLimit"]
         self.assertEqual(policy["Condition"], "RestrictSourceIp")
         self.assertEqual(
