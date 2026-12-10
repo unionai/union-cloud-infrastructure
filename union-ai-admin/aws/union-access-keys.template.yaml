@@ -16,9 +16,9 @@ Parameters:
     MinValue: 3600
     MaxValue: 43200
   AllowedSourceCidrs:
-    Description: Optional comma-separated CIDR ranges Union calls from. When set, neither the users nor Union's roles can make any request from other addresses.
+    Description: Comma-separated CIDR ranges Union calls from. Union's roles (and, for access keys, the IAM users) can't make any request from other addresses. Defaults to Union's production addresses; set it empty to turn the limit off.
     Type: CommaDelimitedList
-    Default: ""
+    Default: "18.219.169.83/32,3.128.92.181/32,18.119.8.102/32"
   CreateAccessKeyInStack:
     Description: Create the access key for AccessUserName in this stack and store it in Secrets Manager. When false, create the key with the AWS CLI.
     Type: String
