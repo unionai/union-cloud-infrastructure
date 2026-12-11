@@ -36,3 +36,4 @@ release_deployment_access:
 	@if aws s3api list-objects-v2 --bucket $(BUCKET_NAME) --prefix templates/deployment-access/$(DEPLOYMENT_ACCESS_VERSION)/ --max-items 1 --query 'Contents[0].Key' --output text | grep -qv '^None$$'; then \
 	  echo "templates/deployment-access/$(DEPLOYMENT_ACCESS_VERSION)/ is already published; bump DEPLOYMENT_ACCESS_VERSION" >&2; exit 1; fi
 	aws s3 cp ./union-ai-admin/aws/union-roles-anywhere.template.yaml s3://$(BUCKET_NAME)/templates/deployment-access/$(DEPLOYMENT_ACCESS_VERSION)/union-roles-anywhere.template.yaml
+	aws s3 cp ./union-ai-admin/aws/union-access-keys.template.yaml s3://$(BUCKET_NAME)/templates/deployment-access/$(DEPLOYMENT_ACCESS_VERSION)/union-access-keys.template.yaml

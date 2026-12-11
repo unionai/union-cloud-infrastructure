@@ -91,6 +91,45 @@ Then enter the `TrustAnchorArn` and `DeployProfileArn` outputs in Union's consol
 - Pause Union's access: `aws rolesanywhere disable-profile --profile-id <DeployProfileId>`.
 - Open break-glass for an incident: `aws rolesanywhere enable-profile --profile-id <BreakGlassProfileId>`, and disable it afterwards.
 
+### union-access-keys
+
+Union reaches the account with an access key for an IAM user the stack creates. The user can do
+nothing except assume Union's deploy roles in this account and region.
+
+It creates the user `union-access-<region>`, the user `union-access-break-glass-<region>` (no key;
+create one for an incident and delete it afterwards), and the three roles, each trusting only its
+user. `union-deploy-<region>` requires sessions named `union-deploy-*`, and
+`union-break-glass-<region>` sessions named `union-break-glass-*`. Union doesn't use break-glass
+with an access key yet: choose the Roles Anywhere stack if you need it.
+
+[Launch in us-gov-east-1](https://console.amazonaws-us-gov.com/cloudformation/home?region=us-gov-east-1#/stacks/quickcreate?stackName=union-deployment-access-key&templateURL=https://union-public.s3.amazonaws.com/templates/deployment-access/v1/union-access-keys.template.yaml)
+(change `region=` for another region).
+
+```bash
+aws cloudformation create-stack \
+  --region us-gov-east-1 \
+  --stack-name union-deployment-access-key \
+  --template-url "https://union-public.s3.amazonaws.com/templates/deployment-access/v1/union-access-keys.template.yaml" \
+  --capabilities CAPABILITY_NAMED_IAM
+```
+
+Then create a key for `union-access-<region>` and enter it in Union's console, which checks it
+with AWS before saving it:
+
+```bash
+aws iam create-access-key --user-name union-access-us-gov-east-1
+```
+
+`CreateAccessKeyInStack=true` instead creates the key in the stack and stores it in a Secrets
+Manager secret in the account; only the secret's ARN is an output. `AccessKeySerial` replaces it.
+Both changes cut Union's access until the new key is entered in Union's console:
+
+- Bumping `AccessKeySerial` deletes the old key when the stack update completes, while Union still
+  holds it.
+- Setting `CreateAccessKeyInStack` back to `false` deletes both the key and its secret.
+
+- Pause Union's access: `aws iam update-access-key --user-name union-access-<region> --access-key-id <id> --status Inactive`.
+
 ## Development
 To get started with customizing your own stack, or contributing fixes and features:
 
