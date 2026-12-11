@@ -22,8 +22,13 @@ Parameters:
     Description: Comma-separated CIDR ranges Union calls from. Union's roles (and, for access keys, the IAM users) can't make any request from other addresses. Defaults to Union's production addresses; set it empty to turn the limit off.
     Type: CommaDelimitedList
     Default: "18.219.169.83/32,3.128.92.181/32,18.119.8.102/32"
+  BreakGlassSourceCidrs:
+    Description: Comma-separated CIDR ranges the break-glass role may be used from. Empty (the default) leaves it unrestricted by address; it still works only while you enable its profile.
+    Type: CommaDelimitedList
+    Default: ""
 Conditions:
   RestrictSourceIp: !Not [!Equals [!Join ["", !Ref AllowedSourceCidrs], ""]]
+  RestrictBreakGlassSourceIp: !Not [!Equals [!Join ["", !Ref BreakGlassSourceCidrs], ""]]
 Resources:
   TrustAnchor:
     Type: AWS::RolesAnywhere::TrustAnchor
@@ -131,11 +136,10 @@ Resources:
     Type: AWS::IAM::ManagedPolicy
     Condition: RestrictSourceIp
     Properties:
-      Description: Denies Union's roles any request from outside AllowedSourceCidrs, except requests AWS services make on a role's behalf.
+      Description: Denies Union's deploy and cloud-deployer roles any request from outside AllowedSourceCidrs, except requests AWS services make on a role's behalf.
       Roles:
         - !Ref UnionDeployRole
         - !Ref UnionCloudDeployerRole
-        - !Ref UnionBreakGlassRole
       PolicyDocument:
         Version: 2012-10-17
         Statement:
@@ -145,6 +149,24 @@ Resources:
             Condition:
               NotIpAddress:
                 aws:SourceIp: !Ref AllowedSourceCidrs
+              Bool:
+                aws:ViaAWSService: 'false'
+  BreakGlassSourceAddressLimit:
+    Type: AWS::IAM::ManagedPolicy
+    Condition: RestrictBreakGlassSourceIp
+    Properties:
+      Description: Denies Union's break-glass role any request from outside BreakGlassSourceCidrs, except requests AWS services make on its behalf.
+      Roles:
+        - !Ref UnionBreakGlassRole
+      PolicyDocument:
+        Version: 2012-10-17
+        Statement:
+          - Effect: Deny
+            Action: '*'
+            Resource: '*'
+            Condition:
+              NotIpAddress:
+                aws:SourceIp: !Ref BreakGlassSourceCidrs
               Bool:
                 aws:ViaAWSService: 'false'
   EKSUpgradeReadPolicy:
