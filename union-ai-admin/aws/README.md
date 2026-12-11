@@ -99,7 +99,8 @@ nothing except assume Union's deploy roles in this account and region.
 It creates the user `union-access-<region>`, the user `union-access-break-glass-<region>` (no key;
 create one for an incident and delete it afterwards), and the three roles, each trusting only its
 user. `union-deploy-<region>` requires sessions named `union-deploy-*`, and
-`union-break-glass-<region>` sessions named `union-break-glass-*`.
+`union-break-glass-<region>` sessions named `union-break-glass-*`. Union doesn't use break-glass
+with an access key yet: choose the Roles Anywhere stack if you need it.
 
 [Launch in us-gov-east-1](https://console.amazonaws-us-gov.com/cloudformation/home?region=us-gov-east-1#/stacks/quickcreate?stackName=union-deployment-access-key&templateURL=https://union-public.s3.amazonaws.com/templates/deployment-access/v1/union-access-keys.template.yaml)
 (change `region=` for another region).
