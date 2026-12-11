@@ -1,11 +1,28 @@
 #!/usr/bin/env python3
 """Offline checks for the customer access-key CloudFormation template."""
 
+import json
 import unittest
 from pathlib import Path
 
 import yaml
 
+
+
+def deploy_role_policies():
+    """Every policy on the deploy role: (logical ID, type, policy document)."""
+    for logical_id, resource in RESOURCES.items():
+        props = resource.get("Properties", {})
+        if resource["Type"] in ("AWS::IAM::Policy", "AWS::IAM::ManagedPolicy") and "UnionDeployRole" in props.get("Roles", []):
+            yield logical_id, resource["Type"], props["PolicyDocument"]
+
+
+def policy_size(document):
+    """IAM counts a policy's characters without whitespace; substitute realistic values for !Sub."""
+    text = json.dumps(document, separators=(",", ":"), default=str)
+    for var, value in (("${AWS::Partition}", "aws-us-gov"), ("${AWS::Region}", "us-gov-west-1"), ("${AWS::AccountId}", "022598396763")):
+        text = text.replace(var, value)
+    return len(text)
 
 class Loader(yaml.SafeLoader):
     pass
@@ -144,7 +161,7 @@ class AccessKeysTemplate(unittest.TestCase):
 
     def test_access_entry_actions_are_scoped_to_their_resource_types(self):
         by_action = {}
-        for statement in RESOURCES["CrossAccountPolicyForAWSTrustedAdvisorUnion"]["Properties"]["PolicyDocument"]["Statement"]:
+        for statement in [st for _, _, doc in deploy_role_policies() for st in doc["Statement"]]:
             actions = statement["Action"] if isinstance(statement["Action"], list) else [statement["Action"]]
             resources = statement["Resource"] if isinstance(statement["Resource"], list) else [statement["Resource"]]
             for action in actions:
@@ -156,6 +173,14 @@ class AccessKeysTemplate(unittest.TestCase):
         for action in ("eks:DescribeAccessEntry", "eks:UpdateAccessEntry", "eks:DeleteAccessEntry",
                        "eks:AssociateAccessPolicy", "eks:DisassociateAccessPolicy", "eks:ListAssociatedAccessPolicies"):
             self.assertEqual(by_action[action], [entry], action)
+
+
+    def test_deploy_role_policies_fit_iam_size_limits(self):
+        inline = sum(policy_size(doc) for _, kind, doc in deploy_role_policies() if kind == "AWS::IAM::Policy")
+        self.assertLess(inline, 10240 - 500, f"inline policies total {inline}")
+        for logical_id, resource in RESOURCES.items():
+            if resource["Type"] == "AWS::IAM::ManagedPolicy":
+                self.assertLess(policy_size(resource["Properties"]["PolicyDocument"]), 6144 - 300, logical_id)
 
 
 if __name__ == "__main__":
