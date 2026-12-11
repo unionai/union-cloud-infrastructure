@@ -33,7 +33,10 @@ per AWS account and region**; role and user names end in the region, so a second
 its own stack. The customer chooses the method per account and region in Union's console, under
 Settings, Deployment access, which also links the right template.
 
-Both stacks create the same three roles, with the same deploy permissions as `union-ai-admin`:
+Both stacks create the same three roles, with the same deploy permissions as `union-ai-admin`.
+Because the role names match, the two stacks can't both exist in one account and region:
+switching methods means deleting one stack before creating the other, and Union has no access
+until the new method is saved in Union's console.
 
 | Role | Used by | Can |
 |---|---|---|
