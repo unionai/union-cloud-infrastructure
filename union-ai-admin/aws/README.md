@@ -44,10 +44,15 @@ Both stacks create the same three roles, with the same deploy permissions as `un
 `AllowedSourceCidrs` (both stacks) limits Union's roles, and for access keys the IAM users, to
 Union's addresses: they can't make any request from elsewhere, except requests AWS services make
 on a role's behalf. It defaults to Union's production addresses, `18.219.169.83/32`,
-`3.128.92.181/32` and `18.119.8.102/32`, which both Union's provisioning and its ArgoCD use. For
-break-glass, add Union's support network, `44.241.141.47/32` and `16.59.170.183/32`, during an
-incident and remove it afterwards. Changing the list is a stack update of this parameter only;
-setting it empty turns the limit off.
+`3.128.92.181/32` and `18.119.8.102/32`, which both Union's provisioning and its ArgoCD use.
+**Keep the default unless Union asks you to change it.** Union announces any change to its
+addresses in advance; applying one is a stack update of this parameter only. Setting it empty
+turns the limit off, which Union doesn't recommend, and for the access-key stack it would let a
+stolen key work from anywhere.
+
+For break-glass, add Union's support network, `44.241.141.47/32` and `16.59.170.183/32`, during
+an incident and remove it afterwards. Union plans to replace these with a dedicated break-glass
+address and will announce the new value when it's ready.
 
 ### union-roles-anywhere
 
