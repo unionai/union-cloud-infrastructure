@@ -27,3 +27,12 @@ release_cloudformation:
 	aws s3api put-object --bucket $(BUCKET_NAME) --key templates/$(RELEASE_TAG)/
 	# Upload the CloudFormation template to the new release directory
 	aws s3 cp ./union-ai-admin/aws/union-ai-admin-role.template.yaml s3://$(BUCKET_NAME)/templates/$(RELEASE_TAG)/union-ai-admin-role.template.yaml
+
+# DEPLOYMENT_ACCESS_VERSION=v1 make release_deployment_access
+.PHONY: release_deployment_access
+release_deployment_access:
+	$(if $(DEPLOYMENT_ACCESS_VERSION),,$(error set DEPLOYMENT_ACCESS_VERSION, for example v1))
+	@# A published version is immutable: customers relaunch stacks from the same link.
+	@if aws s3api list-objects-v2 --bucket $(BUCKET_NAME) --prefix templates/deployment-access/$(DEPLOYMENT_ACCESS_VERSION)/ --max-items 1 --query 'Contents[0].Key' --output text | grep -qv '^None$$'; then \
+	  echo "templates/deployment-access/$(DEPLOYMENT_ACCESS_VERSION)/ is already published; bump DEPLOYMENT_ACCESS_VERSION" >&2; exit 1; fi
+	aws s3 cp ./union-ai-admin/aws/union-roles-anywhere.template.yaml s3://$(BUCKET_NAME)/templates/deployment-access/$(DEPLOYMENT_ACCESS_VERSION)/union-roles-anywhere.template.yaml
