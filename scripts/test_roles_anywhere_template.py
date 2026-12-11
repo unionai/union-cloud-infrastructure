@@ -63,7 +63,7 @@ class RolesAnywhereTemplate(unittest.TestCase):
 
     def test_cloud_deployer_trusts_apps_cert_and_reaches_union_clusters_only(self):
         role = RESOURCES["UnionCloudDeployerRole"]["Properties"]
-        self.assertEqual(role["MaxSessionDuration"], 3600)
+        self.assertEqual(role["MaxSessionDuration"], "DeploySessionDurationSeconds", "it shares the deploy profile's duration")
         condition = role["AssumeRolePolicyDocument"]["Statement"][0]["Condition"]["StringEquals"]
         self.assertEqual(condition["aws:PrincipalTag/x509Subject/CN"], "union-deploy-apps")
         statement = role["Policies"][0]["PolicyDocument"]["Statement"]
@@ -129,6 +129,22 @@ class RolesAnywhereTemplate(unittest.TestCase):
         self.assertEqual((statement["Effect"], statement["Action"], statement["Resource"]), ("Deny", "*", "*"))
         self.assertEqual(statement["Condition"]["NotIpAddress"], {"aws:SourceIp": parameter})
         self.assertEqual(statement["Condition"]["Bool"], {"aws:ViaAWSService": "false"})
+
+    def test_access_entry_actions_are_scoped_to_their_resource_types(self):
+        statements = RESOURCES["CrossAccountPolicyForAWSTrustedAdvisorUnion"]["Properties"]["PolicyDocument"]["Statement"]
+        by_action = {}
+        for statement in statements:
+            actions = statement["Action"] if isinstance(statement["Action"], list) else [statement["Action"]]
+            for action in actions:
+                by_action.setdefault(action, []).extend(statement["Resource"] if isinstance(statement["Resource"], list) else [statement["Resource"]])
+        cluster = "arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:cluster/opta-*"
+        entry = "arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:access-entry/opta-*/*"
+        for action in ("eks:CreateAccessEntry", "eks:ListAccessEntries"):
+            self.assertIn(cluster, by_action[action])
+        for action in ("eks:DescribeAccessEntry", "eks:UpdateAccessEntry", "eks:DeleteAccessEntry",
+                       "eks:AssociateAccessPolicy", "eks:DisassociateAccessPolicy", "eks:ListAssociatedAccessPolicies"):
+            self.assertEqual(by_action[action], [entry], action)
+
 
 if __name__ == "__main__":
     unittest.main()
