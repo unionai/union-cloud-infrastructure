@@ -76,6 +76,7 @@ Resources:
               StringEquals:
                 aws:SourceArn: !GetAtt TrustAnchor.TrustAnchorArn
                 aws:PrincipalTag/x509Subject/CN: union-deploy
+                aws:PrincipalTag/x509Subject/OU: union-deploy
   UnionCloudDeployerRole:
     Type: AWS::IAM::Role
     Properties:
@@ -95,6 +96,7 @@ Resources:
               StringEquals:
                 aws:SourceArn: !GetAtt TrustAnchor.TrustAnchorArn
                 aws:PrincipalTag/x509Subject/CN: union-deploy-apps
+                aws:PrincipalTag/x509Subject/OU: union-deploy
       Policies:
         - PolicyName: UnionClusterApiAccess
           PolicyDocument:
@@ -122,7 +124,9 @@ Resources:
             Condition:
               StringEquals:
                 aws:SourceArn: !GetAtt TrustAnchor.TrustAnchorArn
-                aws:PrincipalTag/x509Subject/CN: union-break-glass
+                # The CN names the Union engineer, which Roles Anywhere records as the session's
+                # source identity in this account's CloudTrail.
+                aws:PrincipalTag/x509Subject/OU: union-break-glass
       Policies:
         - PolicyName: BreakGlassClusterDescribe
           PolicyDocument:

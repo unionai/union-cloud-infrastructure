@@ -83,10 +83,11 @@ class RolesAnywhereTemplate(unittest.TestCase):
             },
         )
 
-    def test_role_trusts_are_limited_to_anchor_and_expected_cn(self):
-        for logical_id, cn in (
-            ("UnionDeployRole", "union-deploy"),
-            ("UnionBreakGlassRole", "union-break-glass"),
+    def test_role_trusts_are_limited_to_anchor_and_expected_subject(self):
+        for logical_id, subject in (
+            ("UnionDeployRole", {"aws:PrincipalTag/x509Subject/CN": "union-deploy", "aws:PrincipalTag/x509Subject/OU": "union-deploy"}),
+            ("UnionCloudDeployerRole", {"aws:PrincipalTag/x509Subject/CN": "union-deploy-apps", "aws:PrincipalTag/x509Subject/OU": "union-deploy"}),
+            ("UnionBreakGlassRole", {"aws:PrincipalTag/x509Subject/OU": "union-break-glass"}),
         ):
             statement = RESOURCES[logical_id]["Properties"]["AssumeRolePolicyDocument"]["Statement"][0]
             self.assertEqual(statement["Principal"], {"Service": "rolesanywhere.amazonaws.com"})
@@ -96,11 +97,13 @@ class RolesAnywhereTemplate(unittest.TestCase):
             )
             self.assertEqual(
                 statement["Condition"]["StringEquals"],
-                {
-                    "aws:SourceArn": "TrustAnchor.TrustAnchorArn",
-                    "aws:PrincipalTag/x509Subject/CN": cn,
-                },
+                {"aws:SourceArn": "TrustAnchor.TrustAnchorArn", **subject},
             )
+
+    def test_break_glass_certificate_cannot_assume_a_deploy_role(self):
+        for logical_id in ("UnionDeployRole", "UnionCloudDeployerRole"):
+            condition = RESOURCES[logical_id]["Properties"]["AssumeRolePolicyDocument"]["Statement"][0]["Condition"]["StringEquals"]
+            self.assertEqual(condition["aws:PrincipalTag/x509Subject/OU"], "union-deploy", logical_id)
 
     def test_break_glass_has_only_cluster_describe(self):
         policy = RESOURCES["UnionBreakGlassRole"]["Properties"]["Policies"][0]["PolicyDocument"]
