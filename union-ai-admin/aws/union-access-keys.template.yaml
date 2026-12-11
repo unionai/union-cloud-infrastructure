@@ -254,7 +254,6 @@ Resources:
               - 'logs:ListTagsLogGroup'
               - 'logs:TagLogGroup'
               - 'logs:UntagLogGroup'
-              - 'logs:DescribeLogGroups'
               - 'logs:DeleteLogGroup'
               - 'eks:CreateNodegroup'
               - 'logs:CreateLogGroup'
@@ -294,14 +293,24 @@ Resources:
             Effect: Allow
             Resource:
               - !Sub 'arn:${AWS::Partition}:events:${AWS::Region}:${AWS::AccountId}:rule/Karpenter*'
+          # EKS authorizes creating and listing access entries on the cluster, and every other
+          # access-entry action, including access policy associations, on the entry itself.
           - Effect: Allow
             Action:
               - 'eks:CreateAccessEntry'
+              - 'eks:ListAccessEntries'
+            Resource:
+              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:cluster/opta-*'
+          - Effect: Allow
+            Action:
               - 'eks:DescribeAccessEntry'
               - 'eks:UpdateAccessEntry'
               - 'eks:DeleteAccessEntry'
+              - 'eks:AssociateAccessPolicy'
+              - 'eks:DisassociateAccessPolicy'
+              - 'eks:ListAssociatedAccessPolicies'
             Resource:
-              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:cluster/opta-*'
+              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:access-entry/opta-*/*'
           - Effect: Allow
             Action:
               - 'kms:EnableKeyRotation'
@@ -568,10 +577,23 @@ Resources:
               - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:route-table/*'
               - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:subnet/*'
               - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:security-group/*'
+          # Listing log groups has no per-group resource.
+          - Effect: Allow
+            Action:
+              - logs:DescribeLogGroups
+            Resource:
+              - !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:*'
+          # FilterLogEvents is authorized on the log group, GetLogEvents on the stream.
+          - Effect: Allow
+            Action:
+              - logs:FilterLogEvents
+            Resource:
+              - !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/eks/opta-*'
+              - !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/union/cluster-*/*'
+              - !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/containerinsights/opta-*/application'
           - Effect: Allow
             Action:
               - logs:GetLogEvents
-              - logs:FilterLogEvents
             Resource:
               - !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/eks/opta-*:log-stream:kube-*'
               - !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/union/cluster-*/*:log-stream:*'
@@ -590,16 +612,17 @@ Resources:
               - ecr:DeleteRepositoryPolicy
               - ecr:SetRepositoryPolicy
               - ecr:GetRepositoryPolicy
-              - ecr:PutReplicationConfiguration
               - ecr:DescribeRepositories
               - ecr:ListTagsForResource
               - ecr:GetLifecyclePolicy
               - ecr:DescribeImages
             Resource:
               - !Sub 'arn:${AWS::Partition}:ecr:*:${AWS::AccountId}:repository/union/*'
-          # ECR pull-through cache rules. These actions have no resource type.
+          # ECR registry settings: pull-through cache rules and replication. These actions have
+          # no repository resource.
           - Effect: Allow
             Action:
+              - ecr:PutReplicationConfiguration
               - ecr:CreatePullThroughCacheRule
               - ecr:DescribePullThroughCacheRules
               - ecr:UpdatePullThroughCacheRule

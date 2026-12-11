@@ -118,6 +118,11 @@ aws iam create-access-key --user-name union-access-us-gov-east-1
 
 `CreateAccessKeyInStack=true` instead creates the key in the stack and stores it in a Secrets
 Manager secret in the account; only the secret's ARN is an output. `AccessKeySerial` replaces it.
+Both changes cut Union's access until the new key is entered in Union's console:
+
+- Bumping `AccessKeySerial` deletes the old key when the stack update completes, while Union still
+  holds it.
+- Setting `CreateAccessKeyInStack` back to `false` deletes both the key and its secret.
 
 - Pause Union's access: `aws iam update-access-key --user-name union-access-<region> --access-key-id <id> --status Inactive`.
 

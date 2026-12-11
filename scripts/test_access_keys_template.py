@@ -142,5 +142,21 @@ class AccessKeysTemplate(unittest.TestCase):
         self.assertEqual(statement["Condition"]["Bool"], {"aws:ViaAWSService": "false"})
 
 
+    def test_access_entry_actions_are_scoped_to_their_resource_types(self):
+        by_action = {}
+        for statement in RESOURCES["CrossAccountPolicyForAWSTrustedAdvisorUnion"]["Properties"]["PolicyDocument"]["Statement"]:
+            actions = statement["Action"] if isinstance(statement["Action"], list) else [statement["Action"]]
+            resources = statement["Resource"] if isinstance(statement["Resource"], list) else [statement["Resource"]]
+            for action in actions:
+                by_action.setdefault(action, []).extend(resources)
+        cluster = "arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:cluster/opta-*"
+        entry = "arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:access-entry/opta-*/*"
+        for action in ("eks:CreateAccessEntry", "eks:ListAccessEntries"):
+            self.assertIn(cluster, by_action[action])
+        for action in ("eks:DescribeAccessEntry", "eks:UpdateAccessEntry", "eks:DeleteAccessEntry",
+                       "eks:AssociateAccessPolicy", "eks:DisassociateAccessPolicy", "eks:ListAssociatedAccessPolicies"):
+            self.assertEqual(by_action[action], [entry], action)
+
+
 if __name__ == "__main__":
     unittest.main()
