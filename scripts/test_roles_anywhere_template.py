@@ -168,6 +168,9 @@ class RolesAnywhereTemplate(unittest.TestCase):
         for action in ("eks:DescribeAccessEntry", "eks:UpdateAccessEntry", "eks:DeleteAccessEntry",
                        "eks:AssociateAccessPolicy", "eks:DisassociateAccessPolicy", "eks:ListAssociatedAccessPolicies"):
             self.assertEqual(by_action[action], [entry], action)
+        # EKS checks tagging on the entry too, when it is created with tags as Terraform does.
+        for action in ("eks:TagResource", "eks:UntagResource", "eks:ListTagsForResource"):
+            self.assertIn(entry, by_action[action], action)
 
 
     def test_deploy_role_policies_fit_iam_size_limits(self):
