@@ -69,7 +69,10 @@ the account.
 It creates a trust anchor holding Union's CA certificate (`CACertificate`, shown in Union's
 console), a deploy profile for the deploy and cloud-deployer roles, a break-glass profile
 (created disabled), and the three roles. Each role trusts only certificates from that trust
-anchor whose CN names it: `union-deploy`, `union-deploy-apps` or `union-break-glass`.
+anchor with its subject: CN `union-deploy` or `union-deploy-apps` with OU `union-deploy` for the
+deploy and cloud-deployer roles, and OU `union-break-glass` for break-glass. A break-glass
+certificate's CN names the Union engineer, which this account's CloudTrail records as the
+session's source identity.
 
 [Launch in us-gov-west-1](https://console.amazonaws-us-gov.com/cloudformation/home?region=us-gov-west-1#/stacks/quickcreate?stackName=union-deployment-roles-anywhere&templateURL=https://union-public.s3.amazonaws.com/templates/deployment-access/v1/union-roles-anywhere.template.yaml)
 (change `region=` for another region; the console's link also fills in `CACertificate`).
