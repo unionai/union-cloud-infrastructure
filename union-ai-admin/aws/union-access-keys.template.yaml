@@ -516,6 +516,10 @@ Resources:
               - 'eks:AssociateAccessPolicy'
               - 'eks:DisassociateAccessPolicy'
               - 'eks:ListAssociatedAccessPolicies'
+              # Terraform tags the entries it creates.
+              - 'eks:TagResource'
+              - 'eks:UntagResource'
+              - 'eks:ListTagsForResource'
             Resource:
               - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:access-entry/opta-*/*'
           - Effect: Allow
