@@ -50,9 +50,12 @@ addresses in advance; applying one is a stack update of this parameter only. Set
 turns the limit off, which Union doesn't recommend, and for the access-key stack it would let a
 stolen key work from anywhere.
 
-For break-glass, add Union's support network, `44.241.141.47/32` and `16.59.170.183/32`, during
-an incident and remove it afterwards. Union plans to replace these with a dedicated break-glass
-address and will announce the new value when it's ready.
+The break-glass role is limited separately. In the Roles Anywhere stack, `BreakGlassSourceCidrs`
+is empty by default, so the role works from any address, but only while you enable its profile.
+In the access-key stack, the break-glass user holds a long-lived key, so it stays under
+`AllowedSourceCidrs`: add Union's support network, `44.241.141.47/32` and `16.59.170.183/32`,
+during an incident and remove it afterwards. Union plans to replace these with a dedicated
+break-glass address and will announce the new value when it's ready.
 
 ### union-roles-anywhere
 
