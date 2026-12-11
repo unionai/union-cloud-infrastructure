@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Offline checks for the customer Roles Anywhere CloudFormation template."""
 
+import json
 import unittest
 from pathlib import Path
 
@@ -24,6 +25,26 @@ TEMPLATE = (
 )
 DOCUMENT = yaml.load(TEMPLATE.read_text(), Loader=Loader)
 RESOURCES = DOCUMENT["Resources"]
+
+
+def deploy_role_policies():
+    """Every policy on the deploy role: (logical ID, type, policy document)."""
+    for logical_id, resource in RESOURCES.items():
+        props = resource.get("Properties", {})
+        if resource["Type"] in ("AWS::IAM::Policy", "AWS::IAM::ManagedPolicy") and "UnionDeployRole" in props.get("Roles", []):
+            yield logical_id, resource["Type"], props["PolicyDocument"]
+
+
+def deploy_role_statements():
+    return [s for _, _, doc in deploy_role_policies() for s in doc["Statement"]]
+
+
+def policy_size(document):
+    """IAM counts a policy's characters without whitespace; substitute realistic values for !Sub."""
+    text = json.dumps(document, separators=(",", ":"), default=str)
+    for var, value in (("${AWS::Partition}", "aws-us-gov"), ("${AWS::Region}", "us-gov-west-1"), ("${AWS::AccountId}", "022598396763")):
+        text = text.replace(var, value)
+    return len(text)
 
 
 class RolesAnywhereTemplate(unittest.TestCase):
@@ -134,7 +155,7 @@ class RolesAnywhereTemplate(unittest.TestCase):
         self.assertEqual(statement["Condition"]["Bool"], {"aws:ViaAWSService": "false"})
 
     def test_access_entry_actions_are_scoped_to_their_resource_types(self):
-        statements = RESOURCES["CrossAccountPolicyForAWSTrustedAdvisorUnion"]["Properties"]["PolicyDocument"]["Statement"]
+        statements = deploy_role_statements()
         by_action = {}
         for statement in statements:
             actions = statement["Action"] if isinstance(statement["Action"], list) else [statement["Action"]]
@@ -147,6 +168,16 @@ class RolesAnywhereTemplate(unittest.TestCase):
         for action in ("eks:DescribeAccessEntry", "eks:UpdateAccessEntry", "eks:DeleteAccessEntry",
                        "eks:AssociateAccessPolicy", "eks:DisassociateAccessPolicy", "eks:ListAssociatedAccessPolicies"):
             self.assertEqual(by_action[action], [entry], action)
+
+
+    def test_deploy_role_policies_fit_iam_size_limits(self):
+        # A role's inline policies share 10,240 characters; each managed policy may have 6,144.
+        # Leave room so the next permission doesn't fail a customer's stack update.
+        inline = sum(policy_size(doc) for _, kind, doc in deploy_role_policies() if kind == "AWS::IAM::Policy")
+        self.assertLess(inline, 10240 - 500, f"inline policies total {inline}")
+        for logical_id, resource in RESOURCES.items():
+            if resource["Type"] == "AWS::IAM::ManagedPolicy":
+                self.assertLess(policy_size(resource["Properties"]["PolicyDocument"]), 6144 - 300, logical_id)
 
 
 if __name__ == "__main__":
