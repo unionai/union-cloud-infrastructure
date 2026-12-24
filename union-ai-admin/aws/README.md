@@ -32,13 +32,25 @@ deploys through the `union-roles-anywhere` stack instead of `union-ai-admin`. Th
 creates **one stack per AWS account and region**; role names end in the region, so a second
 region needs its own stack. Union's console links the template under Settings, Deployment access.
 
-The stack creates three roles, with the same deploy permissions as `union-ai-admin`.
+The stack creates three roles. Unlike `union-ai-admin`, the deploy role reaches only what Union
+creates: resources named `union-*`, or tagged `union.ai/managed=true` where AWS can't scope by name.
 
 | Role | Used by | Can |
 |---|---|---|
 | `union-deploy-<region>` | Union's provisioning pipeline | Create and change the data plane |
-| `union-cloud-deployer-<region>` | Union's ArgoCD | Describe and reach the API of `opta-*` EKS clusters |
-| `union-break-glass-<region>` | A Union engineer during an incident | Describe clusters |
+| `union-cloud-deployer-<region>` | Union's ArgoCD | Describe and reach the API of `union-*` EKS clusters |
+| `union-break-glass-<region>` | A Union engineer during an incident | Describe `union-*` clusters |
+
+Data plane clusters in this account must be named `union-<name>`.
+
+The stack's roles and policies live under the IAM path `/union-access/`, so their ARNs are
+`arn:<partition>:iam::<account>:role/union-access/<name>`. Explicit denies
+(`union-deploy-guardrails-<region>`) keep the deploy role from changing anything under that path
+or any IAM outside `union-*`. Every role it creates must carry the
+permissions boundary `union-dataplane-boundary-<region>` (output `PermissionsBoundaryArn`), and
+it can attach only `union-*` policies and the AWS managed policies EKS nodes and add-ons need.
+It doesn't change account settings such as EBS encryption by default or the default security
+group; the data plane encrypts its own volumes.
 
 `AllowedSourceCidrs` limits Union's roles to
 Union's addresses: they can't make any request from elsewhere, except requests AWS services make

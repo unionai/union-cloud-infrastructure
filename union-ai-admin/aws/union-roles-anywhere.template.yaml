@@ -61,6 +61,7 @@ Resources:
     Type: AWS::IAM::Role
     Properties:
       RoleName: !Sub 'union-deploy-${AWS::Region}'
+      Path: /union-access/
       MaxSessionDuration: !Ref DeploySessionDurationSeconds
       AssumeRolePolicyDocument:
         Version: 2012-10-17
@@ -81,6 +82,7 @@ Resources:
     Type: AWS::IAM::Role
     Properties:
       RoleName: !Sub 'union-cloud-deployer-${AWS::Region}'
+      Path: /union-access/
       MaxSessionDuration: !Ref DeploySessionDurationSeconds
       AssumeRolePolicyDocument:
         Version: 2012-10-17
@@ -106,11 +108,12 @@ Resources:
                 Action:
                   - eks:DescribeCluster
                   - eks:AccessKubernetesApi
-                Resource: !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:cluster/opta-*'
+                Resource: !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:cluster/union-*'
   UnionBreakGlassRole:
     Type: AWS::IAM::Role
     Properties:
       RoleName: !Sub 'union-break-glass-${AWS::Region}'
+      Path: /union-access/
       AssumeRolePolicyDocument:
         Version: 2012-10-17
         Statement:
@@ -134,12 +137,14 @@ Resources:
             Statement:
               - Effect: Allow
                 Action: eks:DescribeCluster
-                Resource: !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:cluster/*'
+                Resource: !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:cluster/union-*'
 
   SourceAddressLimit:
     Type: AWS::IAM::ManagedPolicy
     Condition: RestrictSourceIp
     Properties:
+      ManagedPolicyName: !Sub 'union-deploy-source-address-limit-${AWS::Region}'
+      Path: /union-access/
       Description: Denies Union's deploy and cloud-deployer roles any request from outside AllowedSourceCidrs, except requests AWS services make on a role's behalf.
       Roles:
         - !Ref UnionDeployRole
@@ -159,6 +164,8 @@ Resources:
     Type: AWS::IAM::ManagedPolicy
     Condition: RestrictBreakGlassSourceIp
     Properties:
+      ManagedPolicyName: !Sub 'union-break-glass-source-address-limit-${AWS::Region}'
+      Path: /union-access/
       Description: Denies Union's break-glass role any request from outside BreakGlassSourceCidrs, except requests AWS services make on its behalf.
       Roles:
         - !Ref UnionBreakGlassRole
@@ -176,6 +183,8 @@ Resources:
   EKSUpgradeReadPolicy:
     Type: 'AWS::IAM::ManagedPolicy'
     Properties:
+      ManagedPolicyName: !Sub 'union-deploy-eks-upgrade-read-${AWS::Region}'
+      Path: /union-access/
       Description: Read EKS upgrade readiness, update history, capacity and public AMI metadata
       Roles: [!Ref UnionDeployRole]
       PolicyDocument:
@@ -187,18 +196,14 @@ Resources:
               - eks:ListInsights
               - eks:DescribeInsight
             Resource:
-              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:cluster/opta-*'
               - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:cluster/union-*'
           - Sid: ReadEKSUpgradeUpdates
             Effect: Allow
             Action:
               - eks:ListUpdates
             Resource:
-              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:cluster/opta-*'
               - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:cluster/union-*'
-              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:nodegroup/opta-*'
               - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:nodegroup/union-*'
-              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:addon/opta-*'
               - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:addon/union-*'
           - Sid: ReadEKSUpgradeCatalogAndCapacity
             Effect: Allow
@@ -216,6 +221,8 @@ Resources:
               - ssm:GetParameters
             Resource:
               - !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}::parameter/aws/service/eks/optimized-ami/*'
+  # Every resource Union creates is named union-* or tagged union.ai/managed=true (the data
+  # plane's legacy_unstrict_union_names and legacy_omit_union_managed_tag set to false).
   CrossAccountPolicyForAWSTrustedAdvisorUnion:
     Type: 'AWS::IAM::Policy'
     Properties:
@@ -224,27 +231,37 @@ Resources:
       PolicyDocument:
         Version: 2012-10-17
         Statement:
-          - Effect: Allow
-            Action:
-              - 'logs:ListTagsLogGroup'
-              - 'logs:TagLogGroup'
-              - 'logs:UntagLogGroup'
-              - 'logs:DeleteLogGroup'
-              - 'eks:CreateNodegroup'
-              - 'logs:CreateLogGroup'
-              - 'eks:DeleteCluster'
-              - 'kms:CreateAlias'
-              - 'eks:DescribeCluster'
-              - 'logs:PutRetentionPolicy'
-              - 'kms:DeleteAlias'
+          - Sid: UnionClusters
+            Effect: Allow
+            Action: 'eks:*'
             Resource:
-              - !Sub 'arn:${AWS::Partition}:kms:${AWS::Region}:${AWS::AccountId}:alias/*'
-              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:elastic-ip/*'
-              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:cluster/opta-*'
-              - !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:opta-*'
-              - !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group::log-stream*'
-              - !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/eks/opta-*:*'
-          - Action:
+              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:cluster/union-*'
+              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:nodegroup/union-*/*/*'
+              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:addon/union-*/*/*'
+              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:access-entry/union-*/*'
+          # CreateCluster has no resource type to scope by name; it needs the tag and,
+          # through PassRole, a union-* cluster role.
+          - Sid: CreateTaggedCluster
+            Effect: Allow
+            Action: eks:CreateCluster
+            Resource: '*'
+            Condition:
+              StringEquals:
+                aws:RequestTag/union.ai/managed: 'true'
+          - Sid: UnionStateAndBuckets
+            Effect: Allow
+            Action: 's3:*'
+            Resource:
+              - !Sub 'arn:${AWS::Partition}:s3:::union-*'
+              - !Sub 'arn:${AWS::Partition}:s3:::union-*/*'
+          - Sid: UnionStateLocks
+            Effect: Allow
+            Action: 'dynamodb:*'
+            Resource:
+              - !Sub 'arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/union-*'
+          - Sid: UnionInterruptionQueue
+            Effect: Allow
+            Action:
               - sqs:CreateQueue
               - sqs:DeleteQueue
               - sqs:SetQueueAttributes
@@ -252,10 +269,11 @@ Resources:
               - sqs:UntagQueue
               - sqs:GetQueueAttributes
               - sqs:ListQueueTags
-            Effect: Allow
             Resource:
-              - !Sub 'arn:${AWS::Partition}:sqs:${AWS::Region}:${AWS::AccountId}:Karpenter*'
-          - Action:
+              - !Sub 'arn:${AWS::Partition}:sqs:${AWS::Region}:${AWS::AccountId}:union-*'
+          - Sid: UnionInterruptionRules
+            Effect: Allow
+            Action:
               - events:DescribeRule
               - events:DeleteRule
               - events:ListTargetsByRule
@@ -265,357 +283,617 @@ Resources:
               - events:RemoveTargets
               - events:TagResource
               - events:UntagResource
+            Resource:
+              - !Sub 'arn:${AWS::Partition}:events:${AWS::Region}:${AWS::AccountId}:rule/union-*'
+          - Sid: UnionLogGroups
             Effect: Allow
-            Resource:
-              - !Sub 'arn:${AWS::Partition}:events:${AWS::Region}:${AWS::AccountId}:rule/Karpenter*'
-          - Effect: Allow
             Action:
-              - 'kms:EnableKeyRotation'
-              - 'kms:PutKeyPolicy'
-              - 'kms:GetKeyPolicy'
-              - 'ec2:AttachInternetGateway'
-              - 'kms:ListResourceTags'
-              - 'kms:TagResource'
-              - 'kms:UntagResource'
-              - 'ec2:DetachInternetGateway'
-              - 'eks:DescribeNodegroup'
-              - 'kms:GetKeyRotationStatus'
-              - 'eks:DeleteNodegroup'
-              - 'ec2:CreateInternetGateway'
-              - 'kms:ScheduleKeyDeletion'
-              - 'kms:CreateAlias'
-              - 'kms:DescribeKey'
-              - 'ec2:DeleteInternetGateway'
-              - 'kms:DeleteAlias'
-              - 'kms:CreateGrant'
+              - logs:CreateLogGroup
+              - logs:DeleteLogGroup
+              - logs:PutRetentionPolicy
+              - logs:ListTagsLogGroup
+              - logs:ListTagsForResource
+              - logs:TagLogGroup
+              - logs:UntagLogGroup
+              - logs:TagResource
+              - logs:UntagResource
+              - logs:AssociateKmsKey
+              - logs:DisassociateKmsKey
             Resource:
-              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:nodegroup/*'
-              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:internet-gateway/*'
-              - !Sub 'arn:${AWS::Partition}:kms:${AWS::Region}:${AWS::AccountId}:key/*'
-          - Effect: Allow
+              - !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/eks/union-*'
+              - !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:union-*'
+          - Sid: UnionRoles
+            Effect: Allow
             Action:
-              - 'ec2:CreateRoute'
-              - 'ec2:DeleteRoute'
-              - 'ec2:CreateRouteTable'
-              - 'ec2:DeleteRouteTable'
-              - 'ec2:AssociateRouteTable'
+              - iam:GetRole
+              - iam:CreateRole
+              - iam:DeleteRole
+              - iam:UpdateRole
+              - iam:UpdateRoleDescription
+              - iam:UpdateAssumeRolePolicy
+              - iam:TagRole
+              - iam:UntagRole
+              - iam:ListRoleTags
+              - iam:PutRolePermissionsBoundary
+              - iam:AttachRolePolicy
+              - iam:DetachRolePolicy
+              - iam:ListAttachedRolePolicies
+              - iam:PutRolePolicy
+              - iam:GetRolePolicy
+              - iam:DeleteRolePolicy
+              - iam:ListRolePolicies
+              - iam:ListInstanceProfilesForRole
+              - iam:PassRole
             Resource:
-              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:route-table/*'
-              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:subnet/subnet-*'
-          - Effect: Allow
+              - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/union-*'
+          - Sid: UnionPolicies
+            Effect: Allow
             Action:
-              - 'ec2:RevokeSecurityGroupIngress'
-              - 'ec2:AuthorizeSecurityGroupEgress'
-              - 'ec2:AuthorizeSecurityGroupIngress'
-              - 'ec2:CreateSecurityGroup'
-              - 'ec2:RevokeSecurityGroupEgress'
-              - 'ec2:DeleteSecurityGroup'
+              - iam:CreatePolicy
+              - iam:DeletePolicy
+              - iam:GetPolicy
+              - iam:CreatePolicyVersion
+              - iam:DeletePolicyVersion
+              - iam:GetPolicyVersion
+              - iam:ListPolicyVersions
+              - iam:TagPolicy
+              - iam:UntagPolicy
+              - iam:ListPolicyTags
             Resource:
-              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:security-group/*'
-              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:security-group-rule/*'
-              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:vpc/vpc-*'
-          - Effect: Allow
+              - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/union-*'
+          - Sid: UnionInstanceProfiles
+            Effect: Allow
             Action:
-              - 'ec2:DeleteSubnet'
-              - 'ec2:CreateNatGateway'
-              - 'ec2:DeleteNatGateway'
-              - 'ec2:CreateSubnet'
-              - 'ec2:ModifySubnetAttribute'
+              - iam:CreateInstanceProfile
+              - iam:DeleteInstanceProfile
+              - iam:GetInstanceProfile
+              - iam:AddRoleToInstanceProfile
+              - iam:RemoveRoleFromInstanceProfile
+              - iam:TagInstanceProfile
+              - iam:UntagInstanceProfile
+              - iam:ListInstanceProfileTags
             Resource:
-              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:subnet/*'
-              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:natgateway/*'
-              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:elastic-ip/eipalloc-*'
-          - Effect: Allow
+              - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:instance-profile/union-*'
+          - Sid: ClusterIdentityProviders
+            Effect: Allow
             Action:
-              - 'ec2:DeleteFlowLogs'
-              - 'ec2:CreateFlowLogs'
+              - iam:CreateOpenIDConnectProvider
+              - iam:DeleteOpenIDConnectProvider
+              - iam:GetOpenIDConnectProvider
+              - iam:TagOpenIDConnectProvider
+              - iam:UntagOpenIDConnectProvider
+              - iam:ListOpenIDConnectProviderTags
+              - iam:UpdateOpenIDConnectProviderThumbprint
             Resource:
-              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:vpc-flow-log/*'
-              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:vpc/vpc*'
-          - Effect: Allow
+              - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/oidc.eks.${AWS::Region}.amazonaws.com/id/*'
+          - Sid: ServiceLinkedRoles
+            Effect: Allow
             Action:
-              - 'ec2:CreateVpc'
-              - 'ec2:CreateRouteTable'
-              - 'ec2:AttachInternetGateway'
-              - 'ec2:ModifyVpcAttribute'
-              - 'ec2:DetachInternetGateway'
-              - 'ec2:DeleteVpc'
-              - 'ec2:CreateSubnet'
-              - 'ec2:DescribeVpcAttribute'
-              - 'ec2:AssociateVpcCidrBlock'
-              - 'ec2:DisassociateVpcCidrBlock'
+              - iam:CreateServiceLinkedRole
+              - iam:GetRole
             Resource:
-              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:vpc/*'
-          - Effect: Allow
+              - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/aws-service-role/*'
+            Condition:
+              StringEqualsIfExists:
+                iam:AWSServiceName:
+                  - eks.amazonaws.com
+                  - eks-nodegroup.amazonaws.com
+                  - autoscaling.amazonaws.com
+                  - elasticloadbalancing.amazonaws.com
+                  - spot.amazonaws.com
+          # The Spot service-linked role is created for Karpenter and removed on teardown.
+          - Sid: SpotServiceLinkedRoleTeardown
+            Effect: Allow
             Action:
-              - 'iam:DeleteOpenIDConnectProvider'
-              - 'iam:GetOpenIDConnectProvider'
-              - 'iam:CreateOpenIDConnectProvider'
-              - 'iam:TagOpenIDConnectProvider'
-              - 'iam:UntagOpenIDConnectProvider'
-              - 'iam:ListOpenIDConnectProviderTags'
-              - 'iam:UpdateOpenIDConnectProviderThumbprint'
+              - iam:DeleteServiceLinkedRole
+              - iam:GetServiceLinkedRoleDeletionStatus
             Resource:
-              - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/*'
-          - Effect: Allow
-            Action:
-              - 'iam:CreatePolicy'
-              - 'iam:CreatePolicyVersion'
-              - 'iam:DeletePolicyVersion'
-              - 'iam:GetPolicyVersion'
-              - 'iam:GetPolicy'
-              - 'iam:ListPolicyVersions'
-              - 'iam:DeletePolicy'
-              - 'iam:ListPolicyTags'
-              - 'iam:TagPolicy'
-              - 'iam:UntagPolicy'
-            Resource:
-              - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/*'
-          - Effect: Allow
-            Action:
-              - 'iam:GetRole'
-              - 'iam:TagRole'
-              - 'iam:UntagRole'
-              - 'iam:ListRoleTags'
-              - 'iam:CreateRole'
-              - 'iam:DeleteRole'
-              - 'iam:AttachRolePolicy'
-              - 'iam:PutRolePolicy'
-              - 'iam:ListInstanceProfilesForRole'
-              - 'iam:PassRole'
-              - 'iam:CreateServiceLinkedRole'
-              - 'iam:DetachRolePolicy'
-              - 'iam:ListAttachedRolePolicies'
-              - 'iam:DeleteRolePolicy'
-              - 'iam:ListRolePolicies'
-              - 'iam:GetRolePolicy'
-              - 'iam:UpdateAssumeRolePolicy'
-            Resource:
-              - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/*'
-          - Effect: Allow
-            Action: 'dynamodb:*'
-            Resource:
-              - !Sub 'arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/opta-*'
-          - Effect: Allow
-            Action: 's3:*'
-            Resource:
-              - !Sub 'arn:${AWS::Partition}:s3:::opta-*'
-              - !Sub 'arn:${AWS::Partition}:s3:::opta-*/'
-              - !Sub 'arn:${AWS::Partition}:s3:::union-*'
-              - !Sub 'arn:${AWS::Partition}:s3:::union-*/'
-          - Effect: Allow
-            Action:
-              - 'elasticache:CreateCacheSubnetGroup'
-              - 'elasticache:AddTagsToResource'
-              - 'elasticache:RemoveTagsFromResource'
-              - 'elasticache:ListTagsForResource'
-              - 'elasticache:DescribeCacheSubnetGroups'
-              - 'elasticache:DeleteCacheSubnetGroup'
-            Resource:
-              - !Sub 'arn:${AWS::Partition}:elasticache:${AWS::Region}:${AWS::AccountId}:subnetgroup:opta-*'
-          - Effect: Allow
-            Action:
-              - 'iam:CreateInstanceProfile'
-              - 'iam:AddRoleToInstanceProfile'
-              - 'iam:RemoveRoleFromInstanceProfile'
-              - 'iam:DeleteInstanceProfile'
-              - 'iam:TagInstanceProfile'
-              - 'iam:UntagInstanceProfile'
-              - 'iam:ListInstanceProfileTags'
-              - 'iam:GetInstanceProfile'
-            Resource:
-              - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:instance-profile/*'
-          - Effect: Allow
-            Action:
-              - 'eks:UpdateNodegroupConfig'
-              - 'eks:ListNodegroups'
-              - 'eks:UpdateNodegroupVersion'
-              - 'eks:TagResource'
-              - 'eks:UntagResource'
-              - 'eks:ListTagsForResource'
-              - 'eks:DescribeUpdate'
-              - 'eks:DeleteNodegroup'
-            Resource:
-              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:addon/opta-*'
-              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:cluster/opta-*'
-              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:nodegroup/opta-*'
-              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:addon/union-*'
-              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:cluster/union-*'
-              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:nodegroup/union-*'
-          - Effect: Allow
-            Action:
-              - 'eks:CreateAddon'
-              - 'eks:UpdateAddon'
-              - 'eks:DeleteAddon'
-              - 'eks:DescribeAddonVersions'
-              - 'eks:DescribeAddon'
-              - 'eks:ListAddons'
-            Resource:
-              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:addon/opta-*'
-              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:cluster/opta-*'
-              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:addon/union-*'
-              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:cluster/union-*'
-          - Effect: Allow
-            Action:
-              - 'ec2:CreateVpcEndpoint'
-              - 'ec2:ModifyVpcEndpoint'
-              - 'ec2:DeleteVpcEndpoints'
-            Resource:
-              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:vpc/vpc*'
-              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:vpc-endpoint/*'
-              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:route-table/*'
-              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:subnet/*'
-              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:security-group/*'
-  UnionDeployClusterAccessPolicy:
+              - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/aws-service-role/spot.amazonaws.com/*'
+  # VPC, subnets, gateways, security groups, launch templates and KMS: created only with
+  # the union.ai/managed tag, and changed or deleted only when they carry it.
+  UnionDeployNetworkPolicy:
     Type: AWS::IAM::ManagedPolicy
     Properties:
-      Description: Union's deploy role - EKS access entries, cluster logs and ECR. Kept apart from the main deploy policy, which is near IAM's inline size limit.
+      ManagedPolicyName: !Sub 'union-deploy-network-${AWS::Region}'
+      Path: /union-access/
+      Description: Union's deploy role - VPC, EC2 and KMS resources tagged union.ai/managed=true.
       Roles:
         - !Ref UnionDeployRole
       PolicyDocument:
         Version: 2012-10-17
         Statement:
-          # EKS authorizes creating and listing access entries on the cluster, and every other
-          # access-entry action, including access policy associations, on the entry itself.
-          - Effect: Allow
+          # Each create action lists only the resource it creates; the existing resources it
+          # touches (VPC, subnet, route table) must already be tagged (ChangeTaggedNetwork).
+          - Sid: CreateTaggedTopLevel
+            Effect: Allow
             Action:
-              - 'eks:CreateAccessEntry'
-              - 'eks:ListAccessEntries'
+              - ec2:CreateVpc
+              - ec2:CreateInternetGateway
+              - ec2:AllocateAddress
+              - ec2:CreateLaunchTemplate
             Resource:
-              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:cluster/opta-*'
-          - Effect: Allow
+              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:vpc/*'
+              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:internet-gateway/*'
+              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:elastic-ip/*'
+              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:launch-template/*'
+            Condition:
+              StringEquals:
+                aws:RequestTag/union.ai/managed: 'true'
+          - Sid: CreateTaggedInVpc
+            Effect: Allow
             Action:
-              - 'eks:DescribeAccessEntry'
-              - 'eks:UpdateAccessEntry'
-              - 'eks:DeleteAccessEntry'
-              - 'eks:AssociateAccessPolicy'
-              - 'eks:DisassociateAccessPolicy'
-              - 'eks:ListAssociatedAccessPolicies'
-              # Terraform tags the entries it creates.
-              - 'eks:TagResource'
-              - 'eks:UntagResource'
-              - 'eks:ListTagsForResource'
+              - ec2:CreateSubnet
+              - ec2:CreateRouteTable
+              - ec2:CreateSecurityGroup
             Resource:
-              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:access-entry/opta-*/*'
-          - Effect: Allow
+              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:subnet/*'
+              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:route-table/*'
+              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:security-group/*'
+            Condition:
+              StringEquals:
+                aws:RequestTag/union.ai/managed: 'true'
+          - Sid: CreateTaggedFlowLog
+            Effect: Allow
+            Action: ec2:CreateFlowLogs
+            Resource: !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:vpc-flow-log/*'
+            Condition:
+              StringEquals:
+                aws:RequestTag/union.ai/managed: 'true'
+          - Sid: CreateTaggedNatGateway
+            Effect: Allow
+            Action: ec2:CreateNatGateway
+            Resource: !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:natgateway/*'
+            Condition:
+              StringEquals:
+                aws:RequestTag/union.ai/managed: 'true'
+          - Sid: CreateTaggedVpcEndpoint
+            Effect: Allow
+            Action: ec2:CreateVpcEndpoint
+            Resource: !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:vpc-endpoint/*'
+            Condition:
+              StringEquals:
+                aws:RequestTag/union.ai/managed: 'true'
+          - Sid: ChangeTaggedNetwork
+            Effect: Allow
             Action:
-              - 'ec2:DescribeAddresses'
-              - 'ec2:EnableEbsEncryptionByDefault'
-              - 'ec2:GetEbsEncryptionByDefault'
-              - 'ec2:DescribeFlowLogs'
-              - 'ec2:ResetEbsDefaultKmsKeyId'
-              - 'ec2:DescribeInternetGateways'
-              - 'ec2:DescribeNetworkInterfaces'
-              - 'ec2:DescribeAvailabilityZones'
-              - 'ec2:GetEbsDefaultKmsKeyId'
-              - 'ec2:DescribeAccountAttributes'
-              - 'kms:CreateKey'
-              - 'ec2:DescribeNetworkAcls'
-              - 'ec2:DescribeRouteTables'
-              - 'ec2:ModifyEbsDefaultKmsKeyId'
-              - 'eks:CreateCluster'
-              - 'eks:UpdateClusterVersion'
-              - 'eks:UpdateClusterConfig'
-              - 'ec2:ReleaseAddress'
-              - 'ec2:DescribeVpcClassicLinkDnsSupport'
-              - 'ec2:DescribeNatGateways'
-              - 'ec2:DisassociateRouteTable'
-              - 'ec2:DescribeSecurityGroups'
-              - 'ec2:DescribeVpcClassicLink'
-              - 'ec2:DescribeVpcs'
-              - 'kms:ListAliases'
-              - 'ec2:DisableEbsEncryptionByDefault'
-              - 'sts:GetCallerIdentity'
-              - 'ec2:DescribeSubnets'
-              - 'ec2:DescribeSecurityGroupRules'
-              - 'ec2:AllocateAddress'
-              - 'ec2:AssociateAddress'
-              - 'ec2:DisassociateAddress'
-              - 'ec2:DescribeAddressesAttribute'
-              - 'ec2:DescribeInstanceTypeOfferings'
-              - 'logs:DescribeLogStreams'
-              - 'iam:ListRoles'
-              - 'iam:ListPolicies'
-              - 'ec2:DescribeInstanceTypes'
-              - 'servicequotas:GetServiceQuota'
-              - 'cloudwatch:GetMetricStatistics'
-              - 'ec2:RunInstances'
-              - 'ec2:CreateTags'
-              - 'ec2:DescribeTags'
-              - 'ec2:DeleteTags'
-              - 'ec2:DescribeImages'
-              - 'ec2:CreateLaunchTemplate'
-              - 'ec2:CreateLaunchTemplateVersion'
-              - 'ec2:DescribeLaunchTemplates'
-              - 'ec2:DescribeLaunchTemplateVersions'
-              - 'ec2:DeleteLaunchTemplate'
-              - 'ec2:DeleteLaunchTemplateVersions'
-              - 'ec2:ModifyLaunchTemplate'
-              - 'autoscaling:CreateAutoScalingGroup'
-              - 'autoscaling:DeleteAutoScalingGroup'
-              - 'autoscaling:DescribeAutoScalingGroups'
-              - 'autoscaling:UpdateAutoScalingGroup'
-              - 'autoscaling:CreateLaunchConfiguration'
-              - 'autoscaling:SetInstanceProtection'
-              - 'autoscaling:DescribeScalingActivities'
-              - 'autoscaling:CreateOrUpdateTags'
-              - 'autoscaling:DescribeTags'
-              - 'autoscaling:DeleteTags'
-              - 'ec2:DescribeVpcEndpoints'
-              - 'ec2:DescribePrefixLists'
-              - 'ecr:GetAuthorizationToken'
+              - ec2:CreateSubnet
+              - ec2:CreateRouteTable
+              - ec2:CreateSecurityGroup
+              - ec2:CreateFlowLogs
+              - ec2:CreateNatGateway
+              - ec2:CreateVpcEndpoint
+              - ec2:DeleteVpc
+              - ec2:ModifyVpcAttribute
+              - ec2:AssociateVpcCidrBlock
+              - ec2:DisassociateVpcCidrBlock
+              - ec2:DeleteSubnet
+              - ec2:ModifySubnetAttribute
+              - ec2:AttachInternetGateway
+              - ec2:DetachInternetGateway
+              - ec2:DeleteInternetGateway
+              - ec2:DeleteNatGateway
+              - ec2:ReleaseAddress
+              - ec2:AssociateAddress
+              - ec2:DisassociateAddress
+              - ec2:DeleteRouteTable
+              - ec2:CreateRoute
+              - ec2:ReplaceRoute
+              - ec2:DeleteRoute
+              - ec2:AssociateRouteTable
+              - ec2:DisassociateRouteTable
+              - ec2:DeleteSecurityGroup
+              - ec2:AuthorizeSecurityGroupIngress
+              - ec2:AuthorizeSecurityGroupEgress
+              - ec2:RevokeSecurityGroupIngress
+              - ec2:RevokeSecurityGroupEgress
+              - ec2:ModifySecurityGroupRules
+              - ec2:UpdateSecurityGroupRuleDescriptionsIngress
+              - ec2:UpdateSecurityGroupRuleDescriptionsEgress
+              - ec2:CreateLaunchTemplateVersion
+              - ec2:ModifyLaunchTemplate
+              - ec2:DeleteLaunchTemplate
+              - ec2:DeleteLaunchTemplateVersions
+              - ec2:ModifyVpcEndpoint
+              - ec2:DeleteVpcEndpoints
+              - ec2:DeleteFlowLogs
+            Resource:
+              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:vpc/*'
+              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:subnet/*'
+              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:internet-gateway/*'
+              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:natgateway/*'
+              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:elastic-ip/*'
+              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:route-table/*'
+              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:security-group/*'
+              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:launch-template/*'
+              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:vpc-endpoint/*'
+              - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:vpc-flow-log/*'
+            Condition:
+              StringEquals:
+                aws:ResourceTag/union.ai/managed: 'true'
+          # Rules a request creates (security-group-rule) carry no tags of their own; the
+          # security group they belong to must be tagged.
+          - Sid: SecurityGroupRules
+            Effect: Allow
+            Action:
+              - ec2:AuthorizeSecurityGroupIngress
+              - ec2:AuthorizeSecurityGroupEgress
+              - ec2:ModifySecurityGroupRules
+            Resource: !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:security-group-rule/*'
+          # Tags only on create (with union.ai/managed), on resources that already carry
+          # it, or on the security group EKS creates for a union- cluster. The tag can't be
+          # added to anything else or removed.
+          - Sid: TagOnCreate
+            Effect: Allow
+            Action: ec2:CreateTags
+            Resource: !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:*/*'
+            Condition:
+              StringEquals:
+                aws:RequestTag/union.ai/managed: 'true'
+                ec2:CreateAction:
+                  - CreateVpc
+                  - CreateSubnet
+                  - CreateInternetGateway
+                  - CreateNatGateway
+                  - AllocateAddress
+                  - CreateRouteTable
+                  - CreateSecurityGroup
+                  - CreateLaunchTemplate
+                  - CreateVpcEndpoint
+                  - CreateFlowLogs
+          - Sid: RetagManaged
+            Effect: Allow
+            Action:
+              - ec2:CreateTags
+              - ec2:DeleteTags
+            Resource: !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:*/*'
+            Condition:
+              StringEquals:
+                aws:ResourceTag/union.ai/managed: 'true'
+              ForAllValues:StringNotEquals:
+                aws:TagKeys: union.ai/managed
+          - Sid: EksClusterSecurityGroup
+            Effect: Allow
+            Action:
+              - ec2:CreateTags
+              - ec2:AuthorizeSecurityGroupIngress
+              - ec2:RevokeSecurityGroupIngress
+            Resource: !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:security-group/*'
+            Condition:
+              StringLike:
+                aws:ResourceTag/aws:eks:cluster-name: union-*
+              ForAllValues:StringNotEquals:
+                aws:TagKeys: union.ai/managed
+          - Sid: CreateTaggedKey
+            Effect: Allow
+            Action:
+              - kms:CreateKey
+              - kms:TagResource
             Resource: '*'
-          # Listing log groups has no per-group resource.
-          - Effect: Allow
+            Condition:
+              StringEquals:
+                aws:RequestTag/union.ai/managed: 'true'
+          - Sid: UseTaggedKey
+            Effect: Allow
             Action:
+              - kms:DescribeKey
+              - kms:GetKeyPolicy
+              - kms:PutKeyPolicy
+              - kms:GetKeyRotationStatus
+              - kms:EnableKeyRotation
+              - kms:ListResourceTags
+              - kms:TagResource
+              - kms:UntagResource
+              - kms:CreateGrant
+              - kms:ScheduleKeyDeletion
+              - kms:CreateAlias
+              - kms:DeleteAlias
+            Resource: !Sub 'arn:${AWS::Partition}:kms:${AWS::Region}:${AWS::AccountId}:key/*'
+            Condition:
+              StringEquals:
+                aws:ResourceTag/union.ai/managed: 'true'
+          - Sid: UnionKeyAliases
+            Effect: Allow
+            Action:
+              - kms:CreateAlias
+              - kms:DeleteAlias
+            Resource: !Sub 'arn:${AWS::Partition}:kms:${AWS::Region}:${AWS::AccountId}:alias/union-*'
+  UnionDeployClusterAccessPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: !Sub 'union-deploy-cluster-access-${AWS::Region}'
+      Path: /union-access/
+      Description: Union's deploy role - read-only calls with no resource scope, cluster logs and flow-log delivery.
+      Roles:
+        - !Ref UnionDeployRole
+      PolicyDocument:
+        Version: 2012-10-17
+        Statement:
+          # These actions are reads or have no resource type to scope them by.
+          - Sid: AccountWideReads
+            Effect: Allow
+            Action:
+              - ec2:Describe*
+              - eks:ListClusters
+              - eks:DescribeAddonVersions
+              - kms:ListAliases
               - logs:DescribeLogGroups
-            Resource:
-              - !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:*'
+              - iam:ListRoles
+              - iam:ListPolicies
+              - sts:GetCallerIdentity
+              - servicequotas:GetServiceQuota
+              - cloudwatch:GetMetricStatistics
+              - ecr:GetAuthorizationToken
+            Resource: '*'
+          - Sid: AwsManagedPolicyReads
+            Effect: Allow
+            Action:
+              - iam:GetPolicy
+              - iam:GetPolicyVersion
+            Resource: !Sub 'arn:${AWS::Partition}:iam::aws:policy/*'
           # FilterLogEvents is authorized on the log group, GetLogEvents on the stream.
-          - Effect: Allow
+          - Sid: ReadClusterLogs
+            Effect: Allow
             Action:
               - logs:FilterLogEvents
+              - logs:DescribeLogStreams
             Resource:
-              - !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/eks/opta-*'
+              - !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/eks/union-*'
               - !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/union/cluster-*/*'
-              - !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/containerinsights/opta-*/application'
-          - Effect: Allow
+              - !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/containerinsights/union-*/application'
+          - Sid: ReadClusterLogStreams
+            Effect: Allow
             Action:
               - logs:GetLogEvents
             Resource:
-              - !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/eks/opta-*:log-stream:kube-*'
+              - !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/eks/union-*:log-stream:kube-*'
               - !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/union/cluster-*/*:log-stream:*'
-              - !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/containerinsights/opta-*/application:log-stream:fluentbit-kube.var.log.containers.*'
-          - Effect: Allow
+              - !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/containerinsights/union-*/application:log-stream:fluentbit-kube.var.log.containers.*'
+  # Explicit denies: whatever else is attached to the deploy role, it can't change Union's
+  # access in this account, act on IAM outside union-*, or create a role that escapes the
+  # permissions boundary below. This stack's roles and policies live under the
+  # /union-access/ path, which the data plane never uses, so no cluster name can collide.
+  UnionDeployGuardrails:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: !Sub 'union-deploy-guardrails-${AWS::Region}'
+      Path: /union-access/
+      Description: Explicit denies that keep Union's deploy role inside its own union-* IAM resources and the permissions boundary.
+      Roles:
+        - !Ref UnionDeployRole
+      PolicyDocument:
+        Version: 2012-10-17
+        Statement:
+          - Sid: DenyChangesToUnionAccess
+            Effect: Deny
             Action:
-              - ecr:CreateRepository
-              - ecr:DeleteRepository
-              - ecr:TagResource
-              - ecr:UntagResource
-              - ecr:PutLifecyclePolicy
-              - ecr:DeleteLifecyclePolicy
-              - ecr:PutImageTagMutability
-              - ecr:PutImageScanningConfiguration
-              - ecr:BatchDeleteImage
-              - ecr:DeleteRepositoryPolicy
-              - ecr:SetRepositoryPolicy
-              - ecr:GetRepositoryPolicy
-              - ecr:DescribeRepositories
-              - ecr:ListTagsForResource
-              - ecr:GetLifecyclePolicy
-              - ecr:DescribeImages
+              - iam:Create*
+              - iam:Delete*
+              - iam:Put*
+              - iam:Attach*
+              - iam:Detach*
+              - iam:Update*
+              - iam:Tag*
+              - iam:Untag*
+              - iam:Add*
+              - iam:Remove*
+              - iam:Set*
+              - iam:PassRole
+              - sts:AssumeRole
             Resource:
-              - !Sub 'arn:${AWS::Partition}:ecr:*:${AWS::AccountId}:repository/union/*'
-          # ECR registry settings: pull-through cache rules and replication. These actions have
-          # no repository resource.
-          - Effect: Allow
+              - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/union-access/*'
+              - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/union-access/*'
+          - Sid: DenyIamWritesOutsideUnion
+            Effect: Deny
             Action:
-              - ecr:PutReplicationConfiguration
-              - ecr:CreatePullThroughCacheRule
-              - ecr:DescribePullThroughCacheRules
-              - ecr:UpdatePullThroughCacheRule
-              - ecr:DeletePullThroughCacheRule
+              - iam:Create*
+              - iam:Delete*
+              - iam:Put*
+              - iam:Attach*
+              - iam:Detach*
+              - iam:Update*
+              - iam:Tag*
+              - iam:Untag*
+              - iam:Add*
+              - iam:Remove*
+              - iam:Set*
+              - iam:PassRole
+            NotResource:
+              - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/union-*'
+              - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/union-*'
+              - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:instance-profile/union-*'
+              - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/oidc.eks.${AWS::Region}.amazonaws.com/id/*'
+              - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/aws-service-role/*'
+          - Sid: DenyRolesWithoutBoundary
+            Effect: Deny
+            Action:
+              - iam:CreateRole
+              - iam:PutRolePermissionsBoundary
+              - iam:PutRolePolicy
+              - iam:AttachRolePolicy
+            Resource:
+              - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/union-*'
+            Condition:
+              StringNotEquals:
+                iam:PermissionsBoundary: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/union-access/union-dataplane-boundary-${AWS::Region}'
+          - Sid: DenyBoundaryRemoval
+            Effect: Deny
+            Action: iam:DeleteRolePermissionsBoundary
+            Resource:
+              - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/union-*'
+          - Sid: DenyAttachingOtherPolicies
+            Effect: Deny
+            Action: iam:AttachRolePolicy
+            Resource:
+              - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/union-*'
+            Condition:
+              ArnNotLike:
+                iam:PolicyARN:
+                  - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/union-*'
+                  - !Sub 'arn:${AWS::Partition}:iam::aws:policy/AmazonEKSClusterPolicy'
+                  - !Sub 'arn:${AWS::Partition}:iam::aws:policy/AmazonEKSWorkerNodePolicy'
+                  - !Sub 'arn:${AWS::Partition}:iam::aws:policy/AmazonEKS_CNI_Policy'
+                  - !Sub 'arn:${AWS::Partition}:iam::aws:policy/AmazonEC2ContainerRegistryReadOnly'
+                  - !Sub 'arn:${AWS::Partition}:iam::aws:policy/AmazonElasticContainerRegistryPublicReadOnly'
+                  - !Sub 'arn:${AWS::Partition}:iam::aws:policy/AmazonElasticFileSystemsUtils'
+                  - !Sub 'arn:${AWS::Partition}:iam::aws:policy/AmazonS3ReadOnlyAccess'
+                  - !Sub 'arn:${AWS::Partition}:iam::aws:policy/CloudWatchAgentServerPolicy'
+                  - !Sub 'arn:${AWS::Partition}:iam::aws:policy/service-role/AmazonEBSCSIDriverPolicy'
+                  - !Sub 'arn:${AWS::Partition}:iam::aws:policy/service-role/AmazonEFSCSIDriverPolicy'
+                  - !Sub 'arn:${AWS::Partition}:iam::aws:policy/service-role/AmazonS3FilesCSIDriverPolicy'
+          - Sid: DenyAttachingAccessPolicies
+            Effect: Deny
+            Action: iam:AttachRolePolicy
             Resource: '*'
+            Condition:
+              ArnLike:
+                iam:PolicyARN: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/union-access/*'
+          - Sid: DenyAssumingUnionRoles
+            Effect: Deny
+            Action: sts:AssumeRole
+            Resource:
+              - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/union-*'
+          - Sid: DenyRemovingTheManagedTag
+            Effect: Deny
+            Action:
+              - ec2:DeleteTags
+              - kms:UntagResource
+            Resource: '*'
+            Condition:
+              ForAnyValue:StringEquals:
+                aws:TagKeys: union.ai/managed
+  # Every role the deploy role creates must carry this boundary (UnionDeployGuardrails).
+  # It caps the data plane's roles: EKS, nodes, Karpenter, logging and Union task roles.
+  UnionDataplaneBoundary:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: !Sub 'union-dataplane-boundary-${AWS::Region}'
+      Path: /union-access/
+      Description: Permissions boundary for the IAM roles Union's deploy role creates. Not attached to any role by this stack.
+      PolicyDocument:
+        Version: 2012-10-17
+        Statement:
+          - Sid: UnionClusters
+            Effect: Allow
+            Action: 'eks:*'
+            Resource:
+              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:cluster/union-*'
+              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:nodegroup/union-*/*/*'
+              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:addon/union-*/*/*'
+              - !Sub 'arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:access-entry/union-*/*'
+          - Sid: NodeAndControllerServices
+            Effect: Allow
+            Action:
+              - 'ec2:*'
+              - 'elasticloadbalancing:*'
+              - 'autoscaling:*'
+              - 'logs:*'
+              - 'kms:*'
+              - 'elasticfilesystem:*'
+              - cloudwatch:PutMetricData
+              - eks:DescribeAddonVersions
+              - eks:ListClusters
+              - eks-auth:AssumeRoleForPodIdentity
+              - sts:AssumeRoleWithWebIdentity
+              - pricing:GetProducts
+              - secretsmanager:ListSecrets
+            Resource: '*'
+          - Sid: NodeParameters
+            Effect: Allow
+            Action:
+              - ssm:GetParameter
+              - ssm:GetParameters
+            Resource:
+              - !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}::parameter/aws/service/*'
+              - !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/AmazonCloudWatch-*'
+          - Sid: ImagePull
+            Effect: Allow
+            Action:
+              - ecr:GetAuthorizationToken
+              - ecr:BatchCheckLayerAvailability
+              - ecr:GetDownloadUrlForLayer
+              - ecr:BatchGetImage
+              - ecr:DescribeImages
+              - ecr:DescribeRepositories
+              - ecr:ListImages
+              - ecr-public:GetAuthorizationToken
+              - sts:GetServiceBearerToken
+            Resource: '*'
+          - Sid: UnionBuckets
+            Effect: Allow
+            Action: 's3:*'
+            Resource:
+              - !Sub 'arn:${AWS::Partition}:s3:::union-*'
+              - !Sub 'arn:${AWS::Partition}:s3:::union-*/*'
+          # Union stores task secrets as u__org__<org>__... (the operator's eager API key
+          # uses the same name base64-encoded).
+          - Sid: UnionSecrets
+            Effect: Allow
+            Action: 'secretsmanager:*'
+            Resource:
+              - !Sub 'arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:union-*'
+              - !Sub 'arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:u__*'
+              - !Sub 'arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:dV9fb3JnX1*'
+          - Sid: InterruptionQueue
+            Effect: Allow
+            Action: 'sqs:*'
+            Resource:
+              - !Sub 'arn:${AWS::Partition}:sqs:${AWS::Region}:${AWS::AccountId}:union-*'
+          # Karpenter manages node instance profiles and passes the node role; Union task
+          # roles call the IAM policy simulator.
+          - Sid: NodeIdentity
+            Effect: Allow
+            Action:
+              - iam:CreateServiceLinkedRole
+              - iam:CreateInstanceProfile
+              - iam:DeleteInstanceProfile
+              - iam:GetInstanceProfile
+              - iam:ListInstanceProfiles
+              - iam:TagInstanceProfile
+              - iam:AddRoleToInstanceProfile
+              - iam:RemoveRoleFromInstanceProfile
+              - iam:Get*
+              - iam:List*
+              - iam:SimulateCustomPolicy
+              - iam:SimulatePrincipalPolicy
+            Resource: '*'
+          - Sid: PassUnionRoles
+            Effect: Allow
+            Action: iam:PassRole
+            Resource:
+              - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/union-*'
+          - Sid: DenyIamWritesOutsideUnion
+            Effect: Deny
+            Action:
+              - iam:Create*
+              - iam:Delete*
+              - iam:Put*
+              - iam:Attach*
+              - iam:Detach*
+              - iam:Update*
+              - iam:Tag*
+              - iam:Untag*
+              - iam:Add*
+              - iam:Remove*
+              - iam:Set*
+              - iam:PassRole
+            NotResource:
+              - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/union-*'
+              - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:instance-profile/*'
+              - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/aws-service-role/*'
+          - Sid: DenyChangesToUnionAccess
+            Effect: Deny
+            Action:
+              - 'iam:*'
+              - sts:AssumeRole
+            Resource:
+              - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/union-access/*'
+              - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/union-access/*'
+          # A role under this boundary can't chain into another union-* role.
+          - Sid: DenyAssumingUnionRoles
+            Effect: Deny
+            Action: sts:AssumeRole
+            Resource:
+              - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/union-*'
 Outputs:
   TrustAnchorArn:
     Description: Send to Union.
@@ -638,6 +916,9 @@ Outputs:
   CloudDeployerRoleArn:
     Description: Send to Union.
     Value: !GetAtt UnionCloudDeployerRole.Arn
+  PermissionsBoundaryArn:
+    Description: Boundary every role Union creates must carry. The data plane names it (aws_permissions_boundary).
+    Value: !Ref UnionDataplaneBoundary
   BreakGlassRoleArn:
     Description: Send to Union.
     Value: !GetAtt UnionBreakGlassRole.Arn
