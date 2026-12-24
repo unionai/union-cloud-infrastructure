@@ -384,6 +384,8 @@ Resources:
               - 'iam:ListInstanceProfilesForRole'
               - 'iam:PassRole'
               - 'iam:CreateServiceLinkedRole'
+              - 'iam:DeleteServiceLinkedRole'
+              - 'iam:GetServiceLinkedRoleDeletionStatus'
               - 'iam:DetachRolePolicy'
               - 'iam:ListAttachedRolePolicies'
               - 'iam:DeleteRolePolicy'
