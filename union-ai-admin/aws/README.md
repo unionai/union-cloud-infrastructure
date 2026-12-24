@@ -41,11 +41,12 @@ creates: resources named `union-*`, or tagged `union.ai/managed=true` where AWS 
 | `union-cloud-deployer-<region>` | Union's ArgoCD | Describe and reach the API of `union-*` EKS clusters |
 | `union-break-glass-<region>` | A Union engineer during an incident | Describe `union-*` clusters |
 
-Data plane clusters in this account must be named `union-<name>`, and their names must not start
-with `union-deploy`, `union-cloud-deployer` or `union-break-glass`.
+Data plane clusters in this account must be named `union-<name>`.
 
-Explicit denies (`union-deploy-guardrails-<region>`) keep the deploy role from changing these
-roles, the stack's policies, or any IAM outside `union-*`. Every role it creates must carry the
+The stack's roles and policies live under the IAM path `/union-access/`, so their ARNs are
+`arn:<partition>:iam::<account>:role/union-access/<name>`. Explicit denies
+(`union-deploy-guardrails-<region>`) keep the deploy role from changing anything under that path
+or any IAM outside `union-*`. Every role it creates must carry the
 permissions boundary `union-dataplane-boundary-<region>` (output `PermissionsBoundaryArn`), and
 it can attach only `union-*` policies and the AWS managed policies EKS nodes and add-ons need.
 It doesn't change account settings such as EBS encryption by default or the default security

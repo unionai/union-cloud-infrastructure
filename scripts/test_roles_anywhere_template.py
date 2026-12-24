@@ -191,24 +191,26 @@ class RolesAnywhereTemplate(unittest.TestCase):
             if arn.startswith("arn:"):
                 self.assertTrue(arn.startswith("arn:${AWS::Partition}:"), arn)
 
-    def test_template_policies_are_protected_by_name(self):
-        protected = ("union-deploy-", "union-break-glass-", "union-dataplane-boundary-")
+    def test_access_resources_are_protected_by_path(self):
         for logical_id, resource in RESOURCES.items():
-            if resource["Type"] == "AWS::IAM::ManagedPolicy":
-                name = resource["Properties"].get("ManagedPolicyName", "")
-                self.assertTrue(name.startswith(protected), logical_id)
-        [deny] = [s for s in statements_of("UnionDeployGuardrails") if s["Sid"] == "DenyChangesToUnionAccess"]
-        for prefix in protected:
-            self.assertIn(f"arn:${{AWS::Partition}}:iam::${{AWS::AccountId}}:policy/{prefix}*", deny["Resource"])
-        for role in ("union-deploy-", "union-cloud-deployer-", "union-break-glass-"):
-            self.assertIn(f"arn:${{AWS::Partition}}:iam::${{AWS::AccountId}}:role/{role}*", deny["Resource"])
+            if resource["Type"] in ("AWS::IAM::ManagedPolicy", "AWS::IAM::Role"):
+                self.assertEqual(resource["Properties"].get("Path"), "/union-access/", logical_id)
+        protected = [
+            "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/union-access/*",
+            "arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/union-access/*",
+        ]
+        for logical_id in ("UnionDeployGuardrails", "UnionDataplaneBoundary"):
+            [deny] = [s for s in statements_of(logical_id) if s["Sid"] == "DenyChangesToUnionAccess"]
+            self.assertEqual(deny["Resource"], protected, logical_id)
+        [attach] = [s for s in statements_of("UnionDeployGuardrails") if s["Sid"] == "DenyAttachingAccessPolicies"]
+        self.assertEqual(attach["Condition"]["ArnLike"]["iam:PolicyARN"], protected[1])
 
     def test_new_roles_must_carry_the_boundary(self):
         [deny] = [s for s in statements_of("UnionDeployGuardrails") if s["Sid"] == "DenyRolesWithoutBoundary"]
         self.assertIn("iam:CreateRole", deny["Action"])
         self.assertEqual(
             deny["Condition"]["StringNotEquals"]["iam:PermissionsBoundary"],
-            "arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/"
+            "arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/union-access/"
             + RESOURCES["UnionDataplaneBoundary"]["Properties"]["ManagedPolicyName"],
         )
         self.assertNotIn("Roles", RESOURCES["UnionDataplaneBoundary"]["Properties"])

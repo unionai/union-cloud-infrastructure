@@ -61,6 +61,7 @@ Resources:
     Type: AWS::IAM::Role
     Properties:
       RoleName: !Sub 'union-deploy-${AWS::Region}'
+      Path: /union-access/
       MaxSessionDuration: !Ref DeploySessionDurationSeconds
       AssumeRolePolicyDocument:
         Version: 2012-10-17
@@ -81,6 +82,7 @@ Resources:
     Type: AWS::IAM::Role
     Properties:
       RoleName: !Sub 'union-cloud-deployer-${AWS::Region}'
+      Path: /union-access/
       MaxSessionDuration: !Ref DeploySessionDurationSeconds
       AssumeRolePolicyDocument:
         Version: 2012-10-17
@@ -111,6 +113,7 @@ Resources:
     Type: AWS::IAM::Role
     Properties:
       RoleName: !Sub 'union-break-glass-${AWS::Region}'
+      Path: /union-access/
       AssumeRolePolicyDocument:
         Version: 2012-10-17
         Statement:
@@ -141,6 +144,7 @@ Resources:
     Condition: RestrictSourceIp
     Properties:
       ManagedPolicyName: !Sub 'union-deploy-source-address-limit-${AWS::Region}'
+      Path: /union-access/
       Description: Denies Union's deploy and cloud-deployer roles any request from outside AllowedSourceCidrs, except requests AWS services make on a role's behalf.
       Roles:
         - !Ref UnionDeployRole
@@ -161,6 +165,7 @@ Resources:
     Condition: RestrictBreakGlassSourceIp
     Properties:
       ManagedPolicyName: !Sub 'union-break-glass-source-address-limit-${AWS::Region}'
+      Path: /union-access/
       Description: Denies Union's break-glass role any request from outside BreakGlassSourceCidrs, except requests AWS services make on its behalf.
       Roles:
         - !Ref UnionBreakGlassRole
@@ -179,6 +184,7 @@ Resources:
     Type: 'AWS::IAM::ManagedPolicy'
     Properties:
       ManagedPolicyName: !Sub 'union-deploy-eks-upgrade-read-${AWS::Region}'
+      Path: /union-access/
       Description: Read EKS upgrade readiness, update history, capacity and public AMI metadata
       Roles: [!Ref UnionDeployRole]
       PolicyDocument:
@@ -389,6 +395,7 @@ Resources:
     Type: AWS::IAM::ManagedPolicy
     Properties:
       ManagedPolicyName: !Sub 'union-deploy-network-${AWS::Region}'
+      Path: /union-access/
       Description: Union's deploy role - VPC, EC2 and KMS resources tagged union.ai/managed=true.
       Roles:
         - !Ref UnionDeployRole
@@ -594,6 +601,7 @@ Resources:
     Type: AWS::IAM::ManagedPolicy
     Properties:
       ManagedPolicyName: !Sub 'union-deploy-cluster-access-${AWS::Region}'
+      Path: /union-access/
       Description: Union's deploy role - read-only calls with no resource scope, cluster logs and flow-log delivery.
       Roles:
         - !Ref UnionDeployRole
@@ -642,11 +650,13 @@ Resources:
               - !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/containerinsights/union-*/application:log-stream:fluentbit-kube.var.log.containers.*'
   # Explicit denies: whatever else is attached to the deploy role, it can't change Union's
   # access in this account, act on IAM outside union-*, or create a role that escapes the
-  # permissions boundary below.
+  # permissions boundary below. This stack's roles and policies live under the
+  # /union-access/ path, which the data plane never uses, so no cluster name can collide.
   UnionDeployGuardrails:
     Type: AWS::IAM::ManagedPolicy
     Properties:
       ManagedPolicyName: !Sub 'union-deploy-guardrails-${AWS::Region}'
+      Path: /union-access/
       Description: Explicit denies that keep Union's deploy role inside its own union-* IAM resources and the permissions boundary.
       Roles:
         - !Ref UnionDeployRole
@@ -670,12 +680,8 @@ Resources:
               - iam:PassRole
               - sts:AssumeRole
             Resource:
-              - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/union-deploy-*'
-              - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/union-cloud-deployer-*'
-              - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/union-break-glass-*'
-              - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/union-deploy-*'
-              - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/union-break-glass-*'
-              - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/union-dataplane-boundary-*'
+              - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/union-access/*'
+              - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/union-access/*'
           - Sid: DenyIamWritesOutsideUnion
             Effect: Deny
             Action:
@@ -708,7 +714,7 @@ Resources:
               - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/union-*'
             Condition:
               StringNotEquals:
-                iam:PermissionsBoundary: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/union-dataplane-boundary-${AWS::Region}'
+                iam:PermissionsBoundary: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/union-access/union-dataplane-boundary-${AWS::Region}'
           - Sid: DenyBoundaryRemoval
             Effect: Deny
             Action: iam:DeleteRolePermissionsBoundary
@@ -734,6 +740,13 @@ Resources:
                   - !Sub 'arn:${AWS::Partition}:iam::aws:policy/service-role/AmazonEBSCSIDriverPolicy'
                   - !Sub 'arn:${AWS::Partition}:iam::aws:policy/service-role/AmazonEFSCSIDriverPolicy'
                   - !Sub 'arn:${AWS::Partition}:iam::aws:policy/service-role/AmazonS3FilesCSIDriverPolicy'
+          - Sid: DenyAttachingAccessPolicies
+            Effect: Deny
+            Action: iam:AttachRolePolicy
+            Resource: '*'
+            Condition:
+              ArnLike:
+                iam:PolicyARN: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/union-access/*'
           - Sid: DenyAssumingUnionRoles
             Effect: Deny
             Action: sts:AssumeRole
@@ -754,6 +767,7 @@ Resources:
     Type: AWS::IAM::ManagedPolicy
     Properties:
       ManagedPolicyName: !Sub 'union-dataplane-boundary-${AWS::Region}'
+      Path: /union-access/
       Description: Permissions boundary for the IAM roles Union's deploy role creates. Not attached to any role by this stack.
       PolicyDocument:
         Version: 2012-10-17
@@ -872,9 +886,8 @@ Resources:
               - 'iam:*'
               - sts:AssumeRole
             Resource:
-              - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/union-deploy-*'
-              - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/union-cloud-deployer-*'
-              - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/union-break-glass-*'
+              - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/union-access/*'
+              - !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/union-access/*'
           # A role under this boundary can't chain into another union-* role.
           - Sid: DenyAssumingUnionRoles
             Effect: Deny
