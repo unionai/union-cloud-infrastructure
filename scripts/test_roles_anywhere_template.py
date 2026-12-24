@@ -39,6 +39,25 @@ def deploy_role_statements():
     return [s for _, _, doc in deploy_role_policies() for s in doc["Statement"]]
 
 
+def as_list(value):
+    return value if isinstance(value, list) else [value]
+
+
+def statements_of(logical_id):
+    return RESOURCES[logical_id]["Properties"]["PolicyDocument"]["Statement"]
+
+
+def strings(node):
+    if isinstance(node, str):
+        yield node
+    elif isinstance(node, dict):
+        for value in node.values():
+            yield from strings(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from strings(value)
+
+
 def policy_size(document):
     """IAM counts a policy's characters without whitespace; substitute realistic values for !Sub."""
     text = json.dumps(document, separators=(",", ":"), default=str)
@@ -91,7 +110,7 @@ class RolesAnywhereTemplate(unittest.TestCase):
         self.assertEqual(statement, [{
             "Effect": "Allow",
             "Action": ["eks:DescribeCluster", "eks:AccessKubernetesApi"],
-            "Resource": "arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:cluster/opta-*",
+            "Resource": "arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:cluster/union-*",
         }])
 
     def test_outputs_cover_customer_handoff(self):
@@ -101,6 +120,7 @@ class RolesAnywhereTemplate(unittest.TestCase):
                 "TrustAnchorArn", "DeployProfileArn", "DeployProfileId",
                 "BreakGlassProfileArn", "BreakGlassProfileId",
                 "DeployRoleArn", "CloudDeployerRoleArn", "BreakGlassRoleArn",
+                "PermissionsBoundaryArn",
             },
         )
 
@@ -131,7 +151,7 @@ class RolesAnywhereTemplate(unittest.TestCase):
         self.assertEqual(policy["Statement"], [{
             "Effect": "Allow",
             "Action": "eks:DescribeCluster",
-            "Resource": "arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:cluster/*",
+            "Resource": "arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:cluster/union-*",
         }])
 
     def test_source_address_limit_covers_deploy_roles_and_defaults_to_union_production(self):
@@ -154,24 +174,89 @@ class RolesAnywhereTemplate(unittest.TestCase):
         self.assertEqual(statement["Condition"]["NotIpAddress"], {"aws:SourceIp": parameter})
         self.assertEqual(statement["Condition"]["Bool"], {"aws:ViaAWSService": "false"})
 
-    def test_access_entry_actions_are_scoped_to_their_resource_types(self):
-        statements = deploy_role_statements()
-        by_action = {}
-        for statement in statements:
-            actions = statement["Action"] if isinstance(statement["Action"], list) else [statement["Action"]]
-            for action in actions:
-                by_action.setdefault(action, []).extend(statement["Resource"] if isinstance(statement["Resource"], list) else [statement["Resource"]])
-        cluster = "arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:cluster/opta-*"
-        entry = "arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:access-entry/opta-*/*"
-        for action in ("eks:CreateAccessEntry", "eks:ListAccessEntries"):
-            self.assertIn(cluster, by_action[action])
-        for action in ("eks:DescribeAccessEntry", "eks:UpdateAccessEntry", "eks:DeleteAccessEntry",
-                       "eks:AssociateAccessPolicy", "eks:DisassociateAccessPolicy", "eks:ListAssociatedAccessPolicies"):
-            self.assertEqual(by_action[action], [entry], action)
-        # EKS checks tagging on the entry too, when it is created with tags as Terraform does.
-        for action in ("eks:TagResource", "eks:UntagResource", "eks:ListTagsForResource"):
-            self.assertIn(entry, by_action[action], action)
+    def test_clusters_and_access_entries_are_union_only(self):
+        [statement] = [s for s in deploy_role_statements() if s.get("Sid") == "UnionClusters"]
+        self.assertEqual(statement["Action"], "eks:*")
+        self.assertTrue(all(":cluster/union-*" in r or "/union-*/" in r for r in statement["Resource"]))
+        self.assertIn("arn:${AWS::Partition}:eks:${AWS::Region}:${AWS::AccountId}:access-entry/union-*/*", statement["Resource"])
 
+    def test_only_union_prefixes(self):
+        text = TEMPLATE.read_text()
+        for legacy in ("opta-", "unionai-", "Karpenter-", ":Karpenter", "rule/Karpenter"):
+            self.assertNotIn(legacy, text)
+
+    def test_every_arn_uses_the_partition(self):
+        # A Deny with arn:aws: never matches in GovCloud, so the guardrail would silently do nothing.
+        for arn in strings(DOCUMENT):
+            if arn.startswith("arn:"):
+                self.assertTrue(arn.startswith("arn:${AWS::Partition}:"), arn)
+
+    def test_template_policies_are_protected_by_name(self):
+        protected = ("union-deploy-", "union-break-glass-", "union-dataplane-boundary-")
+        for logical_id, resource in RESOURCES.items():
+            if resource["Type"] == "AWS::IAM::ManagedPolicy":
+                name = resource["Properties"].get("ManagedPolicyName", "")
+                self.assertTrue(name.startswith(protected), logical_id)
+        [deny] = [s for s in statements_of("UnionDeployGuardrails") if s["Sid"] == "DenyChangesToUnionAccess"]
+        for prefix in protected:
+            self.assertIn(f"arn:${{AWS::Partition}}:iam::${{AWS::AccountId}}:policy/{prefix}*", deny["Resource"])
+        for role in ("union-deploy-", "union-cloud-deployer-", "union-break-glass-"):
+            self.assertIn(f"arn:${{AWS::Partition}}:iam::${{AWS::AccountId}}:role/{role}*", deny["Resource"])
+
+    def test_new_roles_must_carry_the_boundary(self):
+        [deny] = [s for s in statements_of("UnionDeployGuardrails") if s["Sid"] == "DenyRolesWithoutBoundary"]
+        self.assertIn("iam:CreateRole", deny["Action"])
+        self.assertEqual(
+            deny["Condition"]["StringNotEquals"]["iam:PermissionsBoundary"],
+            "arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/"
+            + RESOURCES["UnionDataplaneBoundary"]["Properties"]["ManagedPolicyName"],
+        )
+        self.assertNotIn("Roles", RESOURCES["UnionDataplaneBoundary"]["Properties"])
+
+    def test_creates_never_name_the_resources_they_touch(self):
+        # aws:RequestTag applies to every resource in a request: a create statement that
+        # also listed the parent (say, a VPC) would let Union create inside a customer's VPC.
+        parents = {
+            "ec2:CreateSubnet": {"vpc"}, "ec2:CreateRouteTable": {"vpc"},
+            "ec2:CreateSecurityGroup": {"vpc"}, "ec2:CreateFlowLogs": {"vpc", "subnet", "natgateway"},
+            "ec2:CreateNatGateway": {"vpc", "subnet", "elastic-ip"},
+            "ec2:CreateVpcEndpoint": {"vpc", "subnet", "route-table", "security-group"},
+        }
+        for statement in deploy_role_statements():
+            if "aws:RequestTag/union.ai/managed" not in statement.get("Condition", {}).get("StringEquals", {}):
+                continue
+            types = {r.split(":")[-1].split("/")[0] for r in as_list(statement["Resource"])}
+            for action in as_list(statement["Action"]):
+                self.assertFalse(parents.get(action, set()) & types, (statement.get("Sid"), action))
+
+    def test_network_changes_need_the_managed_tag(self):
+        for statement in statements_of("UnionDeployNetworkPolicy"):
+            if statement["Sid"] in ("SecurityGroupRules", "UnionKeyAliases"):
+                continue
+            condition = json.dumps(statement["Condition"])
+            self.assertTrue("union.ai/managed" in condition or "aws:eks:cluster-name" in condition, statement["Sid"])
+
+    def test_account_wide_permissions_are_reads(self):
+        allowed = {
+            "ec2:Describe*", "eks:ListClusters", "eks:DescribeAddonVersions", "kms:ListAliases",
+            "logs:DescribeLogGroups", "iam:ListRoles", "iam:ListPolicies", "sts:GetCallerIdentity",
+            "servicequotas:GetServiceQuota", "cloudwatch:GetMetricStatistics", "ecr:GetAuthorizationToken",
+            "ec2:DescribeInstances", "ec2:DescribeCapacityReservations",
+        }
+        for statement in deploy_role_statements():
+            if statement["Effect"] == "Allow" and statement["Resource"] == "*" and "Condition" not in statement:
+                self.assertLessEqual(set(as_list(statement["Action"])), allowed, statement.get("Sid"))
+
+    def test_dropped_permissions(self):
+        actions = {a for s in deploy_role_statements() if s["Effect"] == "Allow" for a in as_list(s["Action"])}
+        for dropped in (
+            "ec2:EnableEbsEncryptionByDefault", "ec2:DisableEbsEncryptionByDefault",
+            "ec2:ModifyEbsDefaultKmsKeyId", "ec2:ResetEbsDefaultKmsKeyId",
+            "ec2:GetEbsEncryptionByDefault", "ec2:GetEbsDefaultKmsKeyId",
+            "ecr:PutReplicationConfiguration", "ec2:RunInstances",
+        ):
+            self.assertNotIn(dropped, actions)
+        self.assertFalse([a for a in actions if a.startswith(("autoscaling:", "elasticache:", "ecr:Create", "ecr:Delete"))])
 
     def test_deploy_role_policies_fit_iam_size_limits(self):
         # A role's inline policies share 10,240 characters; each managed policy may have 6,144.
